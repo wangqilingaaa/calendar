@@ -37,8 +37,24 @@
 					<text>事件</text>
 					<text v-if="!events.length" class="muted">— 空</text>
 				</view>
-				<view v-if="events.length" class="event-list">
-					<view v-for="item in eventViews" :key="item.ev.source + '-' + item.ev.id" class="event-item">
+				<!-- 身份标签筛选：仅前端过滤当天事件，不发额外请求 -->
+				<view v-if="filterPersons.length > 1" class="filter-row">
+					<view class="filter-chip" :class="{ active: personFilter === 'all' }" @tap="personFilter = 'all'">
+						<text>全部</text>
+					</view>
+					<view v-for="p in filterPersons" :key="p.id" class="filter-chip" :class="{ active: personFilter === p.id }"
+						:style="personFilter === p.id
+							? {
+								backgroundColor: p.color + '18',
+								borderColor: p.color,
+								color: p.color,
+							}
+							: {}" @tap="personFilter = p.id">
+						<text>{{ p.label }}</text>
+					</view>
+				</view>
+				<view v-if="visibleEventViews.length" class="event-list">
+					<view v-for="item in visibleEventViews" :key="item.ev.source + '-' + item.ev.id" class="event-item">
 						<view class="ev-left">
 							<app-icon :name="item.ev.type" :size="36" :color="typeColor(item.ev.type)" />
 							<view class="ev-info">
@@ -79,6 +95,7 @@
 						</view>
 					</view>
 				</view>
+				<text v-else-if="events.length" class="event-empty">该身份暂无事件</text>
 			</view>
 
 			<!-- ====== 添加 / 编辑事件 ====== -->
@@ -234,6 +251,8 @@ const addTitle = ref("");
 const me = getUser();
 const myPersonId = (me && me.id) || "both";
 const addPerson = ref(myPersonId);
+// 事件列表的身份标签筛选，仅前端过滤，不发请求
+const personFilter = ref("all");
 
 // 事件类型 → 专属录入表单组件。
 // 新增模块表单时只需在此注册（组件内自行校验并 emit submit），弹窗模板无需改动。
@@ -307,6 +326,38 @@ const addPlaceholder = computed(() => "备注（选填）");
 // 弹窗中的人物选项能无缝跟随更新。
 const persons = computed(() => props.persons);
 
+// 筛选项只列出当天事件中实际出现的人物，顺序跟随人物列表
+const filterPersons = computed(() => {
+	const counts = {};
+	events.value.forEach((ev) => {
+		const id = String(ev.person || "both");
+		counts[id] = (counts[id] || 0) + 1;
+	});
+	const order = persons.value.map((p) => String(p.id));
+	return Object.keys(counts)
+		.sort((a, b) => {
+			const ai = order.indexOf(a);
+			const bi = order.indexOf(b);
+			return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi);
+		})
+		.map((id) => {
+			const config = findPersonById(id, persons.value);
+			return {
+				id,
+				label: config ? personDisplayText(config) : id,
+				color: config ? config.color : "#9B59B6",
+			};
+		});
+});
+
+const visibleEventViews = computed(() =>
+	personFilter.value === "all"
+		? eventViews.value
+		: eventViews.value.filter(
+				(item) => String(item.ev.person || "both") === personFilter.value,
+			),
+);
+
 // 从 props.events 合并展示（可计数类型合并，不发起 API 请求）
 function updateEvents() {
 	isDark.value = getTheme() === "dark";
@@ -357,6 +408,13 @@ function updateEvents() {
 	});
 
 	events.value = merged;
+	// 筛选的人物已不在当天事件中时回退到全部，避免出现无法解释的空列表
+	if (
+		personFilter.value !== "all" &&
+		!merged.some((ev) => String(ev.person) === personFilter.value)
+	) {
+		personFilter.value = "all";
+	}
 }
 
 watch(
@@ -364,6 +422,7 @@ watch(
 	(visible) => {
 		if (visible) {
 			editingEvent.value = null;
+			personFilter.value = "all";
 			resetAddForm();
 			currentStatus.value = props.status || "normal";
 			updateEvents();
@@ -835,6 +894,53 @@ function formatTime(time) {
 }
 
 .modal-dark .muted {
+	color: #8e8e93;
+}
+
+/* ====== 身份标签筛选 ====== */
+.filter-row {
+	display: flex;
+	flex-wrap: wrap;
+	margin-bottom: 16rpx;
+}
+
+.filter-chip {
+	display: inline-flex;
+	align-items: center;
+	padding: 8rpx 24rpx;
+	border-radius: 24rpx;
+	border: 1rpx solid #eee;
+	font-size: 22rpx;
+	color: #999;
+	margin: 0 12rpx 8rpx 0;
+}
+
+.filter-chip.active {
+	font-weight: 600;
+	color: var(--theme-primary);
+	background: var(--theme-soft-bg);
+	border-color: var(--theme-ring);
+}
+
+.modal-dark .filter-chip {
+	border-color: #3a3a3c;
+	color: #8e8e93;
+}
+
+.modal-dark .filter-chip.active {
+	color: var(--theme-primary);
+	background: var(--theme-soft-bg-dark);
+	border-color: var(--theme-ring);
+}
+
+.event-empty {
+	display: block;
+	font-size: 22rpx;
+	color: #999;
+	padding: 8rpx 0;
+}
+
+.modal-dark .event-empty {
 	color: #8e8e93;
 }
 
