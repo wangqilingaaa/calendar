@@ -46,6 +46,28 @@
 			</view>
 		</view>
 
+		<!-- ====== 人物颜色（仅本机生效） ====== -->
+		<view v-if="colorPersons.length" class="section-title">人物颜色</view>
+		<view v-if="colorPersons.length" class="card color-card">
+			<view v-for="p in colorPersons" :key="p.id" class="color-row">
+				<view class="color-person">
+					<view class="color-dot" :style="{ backgroundColor: p.color }"></view>
+					<text class="color-name">{{ p.identity_tag || p.name }}</text>
+				</view>
+				<view class="swatch-row">
+					<view v-for="c in PERSON_COLORS" :key="c" class="swatch"
+						:class="{ 'swatch--active': p.color === c }" :style="{ backgroundColor: c }"
+						@tap="handlePickColor(p, c)">
+						<app-icon v-if="p.color === c" name="check" :size="26" color="#fff" />
+					</view>
+				</view>
+			</view>
+			<view class="color-foot">
+				<text class="color-hint">仅本机生效，不会同步到账号</text>
+				<text class="color-reset" @tap="handleResetColors">恢复默认</text>
+			</view>
+		</view>
+
 		<!-- ====== 绑定管理 ====== -->
 		<view class="section-title">伴侣绑定</view>
 
@@ -158,12 +180,19 @@ import { getUser, logout, updateUserFields } from "@/store/auth.js";
 import { getTheme } from "@/store/theme.js";
 import { resolveProfileThemeClass } from "@/store/profile-theme.js";
 import {
+	buildPersons,
+	setPersonColor,
+	clearPersonColors,
+	PERSON_COLORS,
+} from "@/store/persons.js";
+import {
 	getBindings,
 	applyBinding,
 	acceptBinding,
 	unbindBinding,
 } from "@/api/binding.js";
 import { updateProfile } from "@/api/auth.js";
+import AppIcon from "@/components/app-icon/index.vue";
 
 const isDark = ref(getTheme() === "dark");
 const user = getUser() || {};
@@ -209,6 +238,8 @@ async function handleSaveProfile() {
 			identity_tag: identityTag.value,
 			gender: gender.value,
 		});
+		// 身份标签变化后同步人物颜色区的展示名
+		refreshColorPersons();
 		showEditProfile.value = false;
 		uni.showToast({ title: "修改成功", icon: "success" });
 	} catch (_) {
@@ -218,6 +249,26 @@ async function handleSaveProfile() {
 
 const targetUserId = ref("");
 const bindings = ref([]);
+
+/* ---- 人物颜色（仅本机生效） ---- */
+const colorPersons = ref([]);
+
+// 复用已拉取的绑定数据构建人物列表，避免为配色再请求一次 /binding
+function refreshColorPersons() {
+	colorPersons.value = buildPersons(bindings.value);
+}
+
+function handlePickColor(person, color) {
+	if (person.color === color) return;
+	setPersonColor(person.id, color);
+	person.color = color;
+}
+
+function handleResetColors() {
+	clearPersonColors();
+	refreshColorPersons();
+	uni.showToast({ title: "已恢复默认颜色", icon: "none" });
+}
 
 /* ---- 状态栏 & 胶囊按钮适配（微信 / APK 兼容） ---- */
 const headStyle = computed(() => {
@@ -295,6 +346,7 @@ async function loadBindings() {
 	} catch (_) {
 		bindings.value = [];
 	}
+	refreshColorPersons();
 }
 
 onMounted(loadBindings);
@@ -757,6 +809,104 @@ function goBack() {
 
 .user-dark .profile-divider {
 	background: #48484a;
+}
+
+/* ---- 人物颜色 ---- */
+.color-card {
+	flex-direction: column;
+	align-items: stretch;
+	padding: 24rpx 28rpx;
+}
+
+.color-row {
+	padding: 14rpx 0;
+}
+
+.color-person {
+	display: flex;
+	align-items: center;
+}
+
+.color-dot {
+	width: 24rpx;
+	height: 24rpx;
+	border-radius: 50%;
+	margin-right: 14rpx;
+	flex-shrink: 0;
+}
+
+.color-name {
+	font-size: 28rpx;
+	font-weight: 500;
+	color: #1a1a1a;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.user-dark .color-name {
+	color: #e5e5e7;
+}
+
+.swatch-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 20rpx;
+	margin-top: 18rpx;
+}
+
+.swatch {
+	width: 64rpx;
+	height: 64rpx;
+	border-radius: 50%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	border: 2rpx solid rgba(0, 0, 0, 0.06);
+}
+
+.swatch:active {
+	opacity: 0.8;
+}
+
+.swatch--active {
+	transform: scale(1.1);
+	box-shadow: 0 8rpx 18rpx rgba(31, 47, 70, 0.32),
+		0 16rpx 32rpx rgba(31, 47, 70, 0.18);
+}
+
+.color-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 10rpx;
+	padding-top: 18rpx;
+	border-top: 1rpx solid #edf0f5;
+}
+
+.user-dark .color-foot {
+	border-top-color: #48484a;
+}
+
+.color-hint {
+	font-size: 22rpx;
+	color: #8a8f99;
+}
+
+.user-dark .color-hint {
+	color: #8e8e93;
+}
+
+.color-reset {
+	font-size: 24rpx;
+	font-weight: 600;
+	color: var(--theme-primary-strong);
+	padding: 6rpx 0 6rpx 20rpx;
+}
+
+.user-dark .color-reset {
+	color: var(--theme-primary);
 }
 
 /* ---- 编辑资料弹窗 ---- */

@@ -37,6 +37,45 @@ export const DEFAULT_PERSONS = Object.freeze([
 	},
 ]);
 
+/** 人物配色覆盖的本地存储键（仅本机生效） */
+const PERSON_COLORS_KEY = "person_colors";
+
+/** 读取本地保存的人物配色覆盖（person id → color） */
+export function getPersonColorOverrides() {
+	try {
+		const saved = uni.getStorageSync(PERSON_COLORS_KEY);
+		return saved && typeof saved === "object" ? saved : {};
+	} catch (_) {
+		return {};
+	}
+}
+
+/** 保存某个人物的配色，仅写入本地 storage，不同步后端 */
+export function setPersonColor(personId, color) {
+	if (!personId || !color) return;
+	const overrides = getPersonColorOverrides();
+	overrides[String(personId)] = color;
+	try {
+		uni.setStorageSync(PERSON_COLORS_KEY, overrides);
+	} catch (_) {
+		// 存储失败时保持默认配色，不影响主流程
+	}
+}
+
+/** 清除全部本地配色覆盖，回到默认色盘 */
+export function clearPersonColors() {
+	try {
+		uni.removeStorageSync(PERSON_COLORS_KEY);
+	} catch (_) {
+		// 忽略清理失败
+	}
+}
+
+function resolvePersonColor(personId, fallbackColor) {
+	const overrides = getPersonColorOverrides();
+	return overrides[String(personId)] || fallbackColor;
+}
+
 /**
  * 仅按数据库 id 查找人物配置。
  *
@@ -129,18 +168,12 @@ function extractPartnerTag(b) {
 }
 
 /**
- * 加载动态人物列表
+ * 基于已获取的绑定列表构建人物列表。
  *
- * 返回的人物对象同时用于：
- *  - 人物选择（id = 数据库 id）
- *  - 前端匹配（统一按数据库 id 对齐）
- *  - 与接口交互（通过 personValue 兼容后端/历史 person 值）
- *  - 统计聚合（按 id 分组）
- * 因此 id 统一使用数据库 id；"共同" 固定为 'both'。
- *
- * @returns {Promise<Array<{id: string|number, name: string, identity_tag: string, color: string, personValue: string|number}>>}
+ * 「我的」页可直接复用已拉取的绑定数据构建人物配色，
+ * 避免为了展示配色再请求一次 /binding。
  */
-export async function loadPersons() {
+export function buildPersons(bindingList = []) {
 	const user = getUser();
 	if (!user || !user.id) return [...DEFAULT_PERSONS];
 
@@ -156,43 +189,65 @@ export async function loadPersons() {
 		// identity_tag 作为展示主口径单独保留，
 		// 这样组件层可以明确优先展示它，而不是继续复用 name 猜测含义。
 		identity_tag: selfTag,
-		color: PERSON_COLORS[0],
+		color: resolvePersonColor(user.id, PERSON_COLORS[0]),
 		personValue: selfTag,
 	});
 
 	// 2. 绑定的用户（仅 active 状态）
 	//    同样统一使用对方数据库 id 作为前端主键。
-	try {
-		const result = await getBindings();
-		const list = result && result.list ? result.list : [];
-		const active = list.filter((b) => b.status === "active");
-
-		active.forEach((b, i) => {
-			const fallbackId =
-				b.partner_user_id || (b.partner_user && b.partner_user.id);
-			const tag = extractPartnerTag(b) || String(fallbackId || "用户");
-			appendPerson(persons, {
-				id: fallbackId,
-				name: tag,
-				// 绑定用户同样显式保留 identity_tag，
-				// 保证人物选择、人物标签等展示位都能拿到统一字段。
-				identity_tag: tag,
-				color: PERSON_COLORS[(i + 1) % PERSON_COLORS.length],
-				personValue: tag,
-			});
+	const active = bindingList.filter((b) => b.status === "active");
+	active.forEach((b, i) => {
+		const fallbackId =
+			b.partner_user_id || (b.partner_user && b.partner_user.id);
+		const tag = extractPartnerTag(b) || String(fallbackId || "用户");
+		appendPerson(persons, {
+			id: fallbackId,
+			name: tag,
+			// 绑定用户同样显式保留 identity_tag，
+			// 保证人物选择、人物标签等展示位都能拿到统一字段。
+			identity_tag: tag,
+			color: resolvePersonColor(
+				fallbackId,
+				PERSON_COLORS[(i + 1) % PERSON_COLORS.length],
+			),
+			personValue: tag,
 		});
-	} catch (_) {
-		// 绑定加载失败时，至少保留自己 + 共同，保证日历仍可正常渲染。
-	}
+	});
 
 	// 3. "共同"选项
 	appendPerson(persons, {
 		id: "both",
 		name: "共同",
 		identity_tag: "共同",
-		color: PERSON_COLORS[2],
+		color: resolvePersonColor("both", PERSON_COLORS[2]),
 		personValue: "both",
 	});
 
 	return persons;
+}
+
+/**
+ * 加载动态人物列表
+ *
+ * 返回的人物对象同时用于：
+ *  - 人物选择（id = 数据库 id）
+ *  - 前端匹配（统一按数据库 id 对齐）
+ *  - 与接口交互（通过 personValue 兼容后端/历史 person 值）
+ *  - 统计聚合（按 id 分组）
+ * 因此 id 统一使用数据库 id；"共同" 固定为 'both'。
+ * 配色优先使用本地自定义（仅本机生效），否则按色盘位置分配。
+ *
+ * @returns {Promise<Array<{id: string|number, name: string, identity_tag: string, color: string, personValue: string|number}>>}
+ */
+export async function loadPersons() {
+	const user = getUser();
+	if (!user || !user.id) return [...DEFAULT_PERSONS];
+
+	try {
+		const result = await getBindings();
+		return buildPersons(result && result.list ? result.list : []);
+	} catch (_) {
+		// 绑定加载失败时，至少保留自己 + 共同，保证日历仍可正常渲染。
+		return buildPersons([]);
+	}
 }

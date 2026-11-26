@@ -132,16 +132,29 @@ function toggleTheme() {
 	setTheme(isDark.value ? "dark" : "light");
 }
 
-// 首页是主入口，从“我的”页面修改性别返回时需要同步刷新主题类和明暗模式。
-onShow(() => {
-	isDark.value = getTheme() === "dark";
-	pageThemeClass.value = getCurrentProfileThemeClass();
-});
-
 /* ---- 动态人物列表（当前用户 + 绑定用户的 identity_tag） ---- */
 const persons = ref(PERSONS); // 兜底：加载前用硬编码列表
-onMounted(async () => {
-	persons.value = await loadPersons();
+
+// 首页是主入口，从“我的”页面修改性别/人物颜色返回时需要同步刷新。
+onShow(async () => {
+	isDark.value = getTheme() === "dark";
+	pageThemeClass.value = getCurrentProfileThemeClass();
+	// 人物颜色支持本地自定义，返回首页时重新读取；
+	// 仅在数据有变化时替换，避免无谓触发日历重新请求
+	const next = await loadPersons();
+	const changed =
+		next.length !== persons.value.length ||
+		next.some((person, i) => {
+			const current = persons.value[i];
+			if (!current) return true;
+			return (
+				String(current.id) !== String(person.id) ||
+				String(current.identity_tag || current.name) !==
+					String(person.identity_tag || person.name) ||
+				current.color !== person.color
+			);
+		});
+	if (changed) persons.value = next;
 });
 
 // 当前登录用户的身份标签仅用于 AI 语义理解；

@@ -29,6 +29,7 @@ const ICON_MAP = {
 	ai: "ri-magic-fill",
 	close: "ri-close-line",
 	send: "ri-send-plane-fill",
+	check: "ri-check-line",
 };
 
 const props = defineProps({
