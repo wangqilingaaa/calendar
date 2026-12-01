@@ -139,12 +139,24 @@ export function normalizeExerciseRemark(rawRemark) {
 
 /* ============ 结构化组明细（健身记录） ============ */
 
+/** 动作记录类型 → 展示标签 */
+export const GYM_TRACKING_LABELS = Object.freeze({
+	reps: "次数",
+	duration: "计时",
+	cardio: "有氧",
+});
+
+/** 取记录类型展示标签，未知值按次数处理，与后端默认口径一致 */
+export function gymTrackingLabel(trackingType) {
+	return GYM_TRACKING_LABELS[trackingType] || GYM_TRACKING_LABELS.reps;
+}
+
 /**
  * 从组明细推断记录形态：
  * 带距离 → cardio；带时长 → duration；否则按次数 → reps。
  * 数据层以非空指标自表达形态，这里与后端口径保持一致。
  */
-export function inferGymSetKind(sets) {
+function inferGymSetKind(sets) {
 	const list = Array.isArray(sets) ? sets : [];
 	if (list.some((item) => Number(item.distance_m) > 0)) return "cardio";
 	if (list.some((item) => Number(item.duration_sec) > 0)) return "duration";

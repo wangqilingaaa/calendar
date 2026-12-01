@@ -65,6 +65,7 @@
 									<text class="ev-type">{{
 										typeName(item.ev.type)
 									}}</text>
+									<text v-if="item.kindLabel" class="ev-kind-tag">{{ item.kindLabel }}</text>
 									<view class="ev-person-tag" :style="{
 										backgroundColor:
 											personColor(item.ev.person) + '18',
@@ -154,7 +155,7 @@
 					@submit="handleTypeFormSubmit" />
 				<template v-else>
 					<view class="add-bar">
-						<input class="add-input" v-model="addTitle" :placeholder="addPlaceholder" confirm-type="done"
+						<input class="add-input" v-model="addTitle" placeholder="备注（选填）" confirm-type="done"
 							@confirm="doAdd" />
 						<text v-if="!editingEvent" class="add-btn" @tap="doAdd">+</text>
 					</view>
@@ -202,6 +203,7 @@ import {
 	parseExerciseTitle,
 	summarizeGymSets,
 	serializeGymSets,
+	gymTrackingLabel,
 } from "@/utils/exercise.js";
 import { putDiaryStatus } from "../../api/diary";
 
@@ -295,6 +297,7 @@ const eventViews = computed(() =>
 				ev,
 				title: ev.action || typeName(ev.type),
 				metrics: summary.text,
+				kindLabel: gymTrackingLabel(ev.trackingType || summary.kind),
 				note: ev.note || "",
 			};
 		}
@@ -318,8 +321,6 @@ const eventViews = computed(() =>
 		};
 	}),
 );
-
-const addPlaceholder = computed(() => "备注（选填）");
 
 // 这里保留一层 computed，是为了让父组件在加载到最新人物列表后，
 // 弹窗中的人物选项能无缝跟随更新。
@@ -401,10 +402,7 @@ function updateEvents() {
 
 	Object.values(typeMap).forEach((value) => merged.push(value));
 	// 固定排序，避免父组件刷新后同类事件在列表中跳动。
-	merged.sort((a, b) => {
-		if (a.type !== b.type) return a.type.localeCompare(b.type);
-		return (a.type || "").localeCompare(b.type || "");
-	});
+	merged.sort((a, b) => a.type.localeCompare(b.type));
 
 	events.value = merged;
 	// 筛选的人物已不在当天事件中时回退到全部，避免出现无法解释的空列表
@@ -537,6 +535,7 @@ async function saveGymRecord(payload, isEditing) {
 		date: recordDate,
 		person: personPayload,
 		action: payload.action,
+		trackingType: payload.trackingType || "",
 		sets: Array.isArray(payload.sets) ? payload.sets : [],
 		note: payload.note || "",
 	};
@@ -1066,6 +1065,21 @@ function formatTime(time) {
 
 .modal-dark .ev-type {
 	color: #8e8e93;
+}
+
+.ev-kind-tag {
+	font-size: 20rpx;
+	padding: 2rpx 10rpx;
+	margin-right: 8rpx;
+	border-radius: 8rpx;
+	font-weight: 600;
+	color: #388e3c;
+	background: rgba(76, 175, 80, 0.12);
+}
+
+.modal-dark .ev-kind-tag {
+	color: #81c784;
+	background: rgba(76, 175, 80, 0.22);
 }
 
 .ev-person-tag {

@@ -16,7 +16,7 @@ export function getUser() {
 }
 
 /** 保存用户信息 */
-export function saveUser(user) {
+function saveUser(user) {
 	uni.setStorageSync(STORAGE_USER_KEY, JSON.stringify(user));
 }
 
@@ -49,5 +49,3 @@ export function updateUserFields(fields = {}) {
 export function checkAuth() {
 	return isLoggedIn();
 }
-
-export { isLoggedIn };

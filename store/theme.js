@@ -19,14 +19,3 @@ export function getTheme() {
 export function setTheme(mode) {
 	uni.setStorageSync(STORAGE_KEY, mode);
 }
-
-/* 监听系统主题变化 */
-export function onSystemThemeChange(callback) {
-	uni.onThemeChange((res) => {
-		// 仅在用户未手动选择时跟随系统
-		const saved = uni.getStorageSync(STORAGE_KEY);
-		if (!saved) {
-			callback(res.theme);
-		}
-	});
-}

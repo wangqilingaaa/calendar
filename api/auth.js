@@ -8,16 +8,12 @@ export function register(username, password, identity_tag, gender) {
 	const body = { username, password };
 	if (identity_tag) body.identity_tag = identity_tag;
 	if (gender) body.gender = gender;
-	return post("/user/register", body, { needAuth: false }).then((data) => {
-		return data;
-	});
+	return post("/user/register", body, { needAuth: false });
 }
 
 /** 修改用户资料（identity_tag / gender，均可为空表示清除） */
 export function updateProfile(userId, data = {}) {
-	return put("/user/" + userId, data).then((data) => {
-		return data;
-	});
+	return put("/user/" + userId, data);
 }
 
 /** 登录 */

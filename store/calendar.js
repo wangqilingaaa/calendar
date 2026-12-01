@@ -244,24 +244,6 @@ export async function clearDateEvents(year, month, day) {
 
 /* ============ 查询（返回本地事件格式） ============ */
 
-/** 获取某一天的事件列表 */
-export async function getDateEvents(year, month, day) {
-	const date = dateKey(year, month, day);
-	try {
-		const [result, gymResult] = await Promise.all([
-			queryDiaryByDay(date),
-			queryGymRecordsByDay(date).catch(() => null),
-		]);
-		const events = result && result.diaries ? result.diaries.map(diaryToEvent) : [];
-		if (gymResult && gymResult.records) {
-			gymResult.records.forEach((record) => events.push(gymRecordToEvent(record)));
-		}
-		return events;
-	} catch (_) {
-		return [];
-	}
-}
-
 /** 获取某个月全部数据，按日期分组（日记事件 + 结构化健身记录） */
 export async function getMonthData(year, month) {
 	const monthStr = `${year}-${String(month + 1).padStart(2, "0")}`;

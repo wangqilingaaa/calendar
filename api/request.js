@@ -19,7 +19,7 @@ const UNAUTHORIZED_CODE = 401;
 let isRedirectingToLogin = false;
 
 /** 获取存储的 token */
-export function getToken() {
+function getToken() {
 	try {
 		return uni.getStorageSync(STORAGE_TOKEN_KEY) || "";
 	} catch (_) {
@@ -76,10 +76,10 @@ function handleUnauthorized() {
  * @param {string} method  GET|POST|DELETE
  * @param {string} url     路径，如 "/diary"
  * @param {object} data    body（GET 时转为 query params）
- * @param {object} options 额外选项 { needAuth, showLoading, silent }
+ * @param {object} options 额外选项 { needAuth, silent }
  */
-export function request(method, url, data = {}, options = {}) {
-	const { needAuth = true, showLoading = false, silent = false } = options;
+function request(method, url, data = {}, options = {}) {
+	const { needAuth = true, silent = false } = options;
 
 	const fullUrl = API_BASE + url;
 
@@ -92,10 +92,6 @@ export function request(method, url, data = {}, options = {}) {
 		if (token) header["Authorization"] = "Bearer " + token;
 	}
 
-	if (showLoading) {
-		uni.showLoading({ title: "加载中...", mask: true });
-	}
-
 	return new Promise((resolve, reject) => {
 		uni.request({
 			url: fullUrl,
@@ -103,7 +99,6 @@ export function request(method, url, data = {}, options = {}) {
 			header,
 			data,
 			success(res) {
-				if (showLoading) uni.hideLoading();
 				console.log(
 					`[API] ${method} ${fullUrl} →`,
 					res.statusCode,
@@ -133,7 +128,6 @@ export function request(method, url, data = {}, options = {}) {
 				}
 			},
 			fail(err) {
-				if (showLoading) uni.hideLoading();
 				console.error(
 					`[API] ${method} ${fullUrl} 网络错误:`,
 					JSON.stringify(err),

@@ -25,13 +25,13 @@ export function copyLastWeekPlan(weekStartDate) {
 }
 
 /** 向指定周计划中添加食谱 */
-export function addMealPlanItem(
-	planId,
-	{ dayIndex, mealId, name, done = false, sortOrder },
-) {
-	const body = { day_index: dayIndex, meal_id: mealId, name, done };
-	if (sortOrder != null) body.sort_order = sortOrder;
-	return post(`/meal-plan/${planId}/items`, body);
+export function addMealPlanItem(planId, { dayIndex, mealId, name }) {
+	return post(`/meal-plan/${planId}/items`, {
+		day_index: dayIndex,
+		meal_id: mealId,
+		name,
+		done: false,
+	});
 }
 
 /** 修改单条食谱（局部更新，任意字段可单独提交） */
@@ -45,13 +45,8 @@ export function deleteMealPlanItem(itemId) {
 }
 
 /** 向指定周计划中添加原材料 */
-export function addMealPlanMaterial(
-	planId,
-	{ name, purchased = false, sortOrder },
-) {
-	const body = { name, purchased };
-	if (sortOrder != null) body.sort_order = sortOrder;
-	return post(`/meal-plan/${planId}/materials`, body);
+export function addMealPlanMaterial(planId, { name }) {
+	return post(`/meal-plan/${planId}/materials`, { name, purchased: false });
 }
 
 /** 修改单条原材料（局部更新，任意字段可单独提交） */

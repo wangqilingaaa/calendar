@@ -11,20 +11,33 @@
 					<view v-for="item in historySuggestions" :key="item.name" class="ex-suggest-item"
 						:class="{ active: actionKeyword === item.name }" @tap="pickSuggestion(item)">
 						<text class="ex-suggest-name">{{ item.name }}</text>
+						<text class="ex-type-chip">{{ gymTrackingLabel(item.tracking_type) }}</text>
 						<text class="ex-suggest-last">{{ lastRecordLabel(item) }}</text>
 					</view>
 				</view>
 				<view v-if="tagSuggestions.length" class="ex-suggest-tags">
 					<view v-for="item in tagSuggestions" :key="item.name" class="ex-suggest-chip"
 						:class="{ active: actionKeyword === item.name }" @tap="pickSuggestion(item)">
-						{{ item.name }}
+						<text>{{ item.name }}</text>
+						<text class="ex-suggest-chip-type">{{ gymTrackingLabel(item.tracking_type) }}</text>
 					</view>
 				</view>
 			</view>
-			<text v-else-if="!searching" class="ex-suggest-empty">没有匹配动作，将直接使用自定义名称</text>
+			<text v-else-if="!searching" class="ex-suggest-empty">没有匹配动作，保存时将按所选类型自动入库</text>
 		</view>
 
-		<text class="ex-mode-label">{{ trackingTypeLabel }}</text>
+		<view class="ex-type-field">
+			<text class="ex-label">记录类型</text>
+			<view class="ex-type-row">
+				<view v-for="option in trackingTypeOptions" :key="option.value" class="ex-type-option"
+					:class="{ active: trackingType === option.value, locked: trackingTypeLocked }"
+					@tap="selectTrackingType(option.value)">
+					{{ option.label }}
+				</view>
+			</view>
+			<text v-if="trackingTypeHint" class="ex-type-hint">{{ trackingTypeHint }}</text>
+		</view>
+
 		<view class="ex-metrics">
 			<template v-if="trackingType === 'cardio'">
 				<view class="ex-metric">
@@ -99,6 +112,7 @@ import {
 	formatGymDuration,
 	formatGymDistance,
 	summarizeGymSets,
+	gymTrackingLabel,
 } from "@/utils/exercise.js";
 
 const props = defineProps({
@@ -131,8 +145,14 @@ const DEFAULT_DURATION_SEC = "60";
 const DEFAULT_DURATION_MIN = "30";
 
 const action = ref("");
-// 记录形态由动作库的 tracking_type 驱动：reps 次数 / duration 计时 / cardio 有氧
+// 记录形态：命中动作库时跟随库内 tracking_type；新动作由用户自选
+// reps 次数 / duration 计时 / cardio 有氧
 const trackingType = ref("reps");
+const trackingTypeOptions = [
+	{ value: "reps", label: "次数" },
+	{ value: "duration", label: "计时" },
+	{ value: "cardio", label: "有氧" },
+];
 const setsCount = ref(DEFAULT_SETS);
 const reps = ref(DEFAULT_REPS);
 const weight = ref("");
@@ -140,16 +160,6 @@ const durationSec = ref(DEFAULT_DURATION_SEC);
 const durationMin = ref(DEFAULT_DURATION_MIN);
 const distanceKm = ref("");
 const note = ref("");
-
-const trackingTypeLabel = computed(() => {
-	if (trackingType.value === "duration") {
-		return "计时动作：按组数 × 每组时长记录，可填负重";
-	}
-	if (trackingType.value === "cardio") {
-		return "有氧动作：记录总时长，距离选填";
-	}
-	return "力量/自重动作：按组数 × 次数记录，负重选填（不填即自重）";
-});
 
 const actionKeyword = computed(() => action.value.trim());
 
@@ -205,9 +215,9 @@ function fillFromSource() {
 	note.value = "";
 
 	// 结构化健身记录直接回填组明细，无需再从文本解析
-	if (props.initial && (props.initial.action || props.initial.action_name)) {
+	if (props.initial && props.initial.action) {
 		const source = props.initial;
-		action.value = source.action || source.action_name || "";
+		action.value = source.action;
 		note.value = source.note || "";
 		const list = Array.isArray(source.sets) ? source.sets : [];
 		// 优先使用记录携带的动作类型提示，缺失时按组明细形态推断
@@ -252,6 +262,25 @@ let searchSeq = 0;
 const tagSuggestions = computed(() => suggestions.value.filter((item) => !item.last_record));
 const historySuggestions = computed(() => suggestions.value.filter((item) => item.last_record));
 
+// 输入与动作库精确匹配时类型由动作库维护，未命中时允许为新动作自选类型
+const libraryMatch = computed(() =>
+	suggestions.value.find((item) => item.name === actionKeyword.value),
+);
+const trackingTypeLocked = computed(() => Boolean(libraryMatch.value));
+const trackingTypeHint = computed(() => {
+	if (trackingTypeLocked.value) return "";
+	if (!actionKeyword.value) return "新动作将按所选类型自动入库";
+	return `动作库暂无此动作，将按「${gymTrackingLabel(trackingType.value)}」自动入库`;
+});
+
+function selectTrackingType(value) {
+	if (trackingTypeLocked.value) {
+		toast("类型由动作库维护，可换个动作名称自选类型");
+		return;
+	}
+	trackingType.value = value;
+}
+
 async function loadSuggestions(keyword) {
 	const seq = ++searchSeq;
 	searching.value = true;
@@ -289,8 +318,8 @@ function pickSuggestion(item) {
 
 // 输入的名称与联想项完全一致时，自动切换为该动作的记录形态
 watch([actionKeyword, suggestions], () => {
-	if (props.editing || !actionKeyword.value) return;
-	const match = suggestions.value.find((item) => item.name === actionKeyword.value);
+	if (!actionKeyword.value) return;
+	const match = libraryMatch.value;
 	if (match) trackingType.value = match.tracking_type || "reps";
 });
 
@@ -409,10 +438,12 @@ function handleSubmit() {
 	}
 
 	// 同时输出结构化组明细与可读文本：
-	// 新记录走健身记录接口存 sets；旧版运动日记编辑仍用 title 回写备注
+	// 新记录走健身记录接口存 sets；旧版运动日记编辑仍用 title 回写备注。
+	// trackingType 供后端为动作库缺失的新动作确定入库类型。
 	emit("submit", {
 		title,
 		action: actionKeyword.value,
+		trackingType: trackingType.value,
 		sets,
 		note: noteText,
 	});
@@ -456,17 +487,6 @@ defineExpose({ resetAfterAdd });
 	color: #8e8e93;
 }
 
-.ex-mode-label {
-	display: block;
-	font-size: 22rpx;
-	color: #999;
-	margin-bottom: 12rpx;
-}
-
-.exercise-form-dark .ex-mode-label {
-	color: #8e8e93;
-}
-
 .ex-suggest-tags {
 	display: flex;
 	flex-wrap: wrap;
@@ -475,6 +495,8 @@ defineExpose({ resetAfterAdd });
 }
 
 .ex-suggest-chip {
+	display: flex;
+	align-items: center;
 	padding: 8rpx 22rpx;
 	border-radius: 20rpx;
 	border: 1rpx solid #e5e5e5;
@@ -482,6 +504,12 @@ defineExpose({ resetAfterAdd });
 	color: #666;
 	font-size: 24rpx;
 	margin: 0 12rpx 12rpx 0;
+}
+
+.ex-suggest-chip-type {
+	margin-left: 8rpx;
+	font-size: 20rpx;
+	opacity: 0.65;
 }
 
 .exercise-form-dark .ex-suggest-chip {
@@ -582,6 +610,81 @@ defineExpose({ resetAfterAdd });
 }
 
 .exercise-form-dark .ex-suggest-empty {
+	color: #8e8e93;
+}
+
+.ex-type-chip {
+	flex-shrink: 0;
+	margin-left: 12rpx;
+	padding: 2rpx 10rpx;
+	border-radius: 8rpx;
+	font-size: 20rpx;
+	font-weight: 600;
+	color: #388e3c;
+	background: rgba(76, 175, 80, 0.12);
+}
+
+.exercise-form-dark .ex-type-chip {
+	color: #81c784;
+	background: rgba(76, 175, 80, 0.22);
+}
+
+.ex-type-field {
+	margin-bottom: 22rpx;
+}
+
+.ex-type-row {
+	display: flex;
+}
+
+.ex-type-option {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 64rpx;
+	margin-right: 12rpx;
+	border: 1rpx solid #e5e5e5;
+	border-radius: 16rpx;
+	background: #fff;
+	font-size: 24rpx;
+	color: #666;
+}
+
+.ex-type-option:last-child {
+	margin-right: 0;
+}
+
+.exercise-form-dark .ex-type-option {
+	background: #3a3a3c;
+	border-color: #48484a;
+	color: #a1a1a6;
+}
+
+.ex-type-option.active {
+	background: rgba(76, 175, 80, 0.12);
+	border-color: $cal-event-exercise;
+	color: #388e3c;
+	font-weight: 600;
+}
+
+.exercise-form-dark .ex-type-option.active {
+	background: rgba(76, 175, 80, 0.22);
+	color: #81c784;
+}
+
+.ex-type-option.locked {
+	opacity: 0.72;
+}
+
+.ex-type-hint {
+	display: block;
+	margin-top: 10rpx;
+	font-size: 22rpx;
+	color: #999;
+}
+
+.exercise-form-dark .ex-type-hint {
 	color: #8e8e93;
 }
 

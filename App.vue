@@ -20,15 +20,7 @@ onLaunch(() => {
 page {
 	/* 页面基础色 */
 	--bg: #ffffff;
-	--bg-secondary: #f8f8f8;
 	--text-primary: #1a1a1a;
-	--text-secondary: #999999;
-	--text-muted: #c0c0c0;
-	--border-light: #f0f0f0;
-	--border-color: #c8c7cc;
-	--card-bg: #f8f8f8;
-	--sheet-bg: #ffffff;
-	--chip-active-bg: #f5f5f5;
 
 	/* 性别主题色（默认使用中性主题）
                  * 这一轮整体下调了饱和度和阴影透明度，

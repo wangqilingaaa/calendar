@@ -93,7 +93,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, provide, onMounted } from "vue";
+import { ref, computed, watch, onMounted } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import {
 	getMonthData,
@@ -125,7 +125,6 @@ const weekdays = ["一", "二", "三", "四", "五", "六", "日"];
 /* ---- 主题 ---- */
 const isDark = ref(getTheme() === "dark");
 const pageThemeClass = ref(getCurrentProfileThemeClass());
-provide("isDark", isDark);
 
 function toggleTheme() {
 	isDark.value = !isDark.value;
@@ -393,7 +392,6 @@ const navBarStyle = computed(() => {
 
 /* ====== 生成日历网格 ====== */
 const gridCells = ref([]);
-const loading = ref(false);
 const monthDataRef = ref({}); // 缓存当月数据
 
 async function buildGrid() {
@@ -407,10 +405,8 @@ async function buildGrid() {
 	const daysInMonth = new Date(year, month + 1, 0).getDate();
 	const daysInPrevMonth = new Date(year, month, 0).getDate();
 
-	loading.value = true;
 	const monthData = await getMonthData(year, month);
 	monthDataRef.value = monthData;
-	loading.value = false;
 
 	const cells = [];
 	const totalCells = 42;

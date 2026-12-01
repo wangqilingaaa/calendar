@@ -104,7 +104,7 @@ App.vue (onLaunch 检查登录态)
   - 动态人物列表 = 自己 + 状态为 active 的绑定用户 + 共同（store/persons.js，按 id 去重）
   - `normalizePersonId` 兼容历史值（identity_tag / username / husband / wife / 名称）；`toPersonPayload` 转为接口提交值
 - **体重**：从 `weight` 事件的备注中解析 20–300 区间的数值，统计页按人物生成趋势点
-- **运动（健身房）**：健身记录采用「记录头 + 组明细」结构（`/gym-records`）：一条记录挂若干组，每组用 `reps/weight_kg`（次数/负重）或 `duration_sec/distance_m`（时长/距离）自表达形态，指标列缺省即不适用，自重不填负重。动作库 `/gym-actions` 返回 `tracking_type`（reps 次数 / duration 计时如平板支撑 / cardio 有氧如跑步机）驱动录入表单切换，新动作为空时由健身记录接口按首条记录自动推断。搜索结果的 `last_record` 携带 `{ date, sets: [...] }` 组明细，新增态点选动作时按形态带入组数/时长/距离，编辑态不覆盖原值。日历查询时把健身记录与日记事件合并展示（`utils/exercise.js` 的 `inferGymSetKind/summarizeGymSets` 统一汇总文本），历史「运动」日记仍按 `动作 · N组×M次 · 重量kg · 备注` 文本解析展示
+- **运动（健身房）**：健身记录采用「记录头 + 组明细」结构（`/gym-records`）：一条记录挂若干组，每组用 `reps/weight_kg`（次数/负重）或 `duration_sec/distance_m`（时长/距离）自表达形态，指标列缺省即不适用，自重不填负重。动作库 `/gym-actions` 返回 `tracking_type`（reps 次数 / duration 计时如平板支撑 / cardio 有氧如跑步机）驱动录入表单切换并锁定类型；输入的动作不在动作库时表单允许自选类型，随记录提交 `tracking_type`，后端为新动作入库时优先采用该类型（未传时按组明细形态推断，已存在动作不覆盖原分类）。搜索结果的 `last_record` 携带 `{ date, sets: [...] }` 组明细，新增态点选动作时按形态带入组数/时长/距离，编辑态不覆盖原值。日历查询时把健身记录与日记事件合并展示（`utils/exercise.js` 的 `inferGymSetKind/summarizeGymSets` 统一汇总文本），历史「运动」日记仍按 `动作 · N组×M次 · 重量kg · 备注` 文本解析展示
 - **事件编辑**：日记事件调用 `PUT /diary/{id}` 部分更新（未传字段保持原值），健身记录调用 `PUT /gym-records/{id}`；弹窗编辑态可修改日期（支持跨天）/人物/类型/备注；不传 `attachments` 以保留原附件，`CreatedAt` 保持不变
 - **健身同步**：健身记录与日记一致，绑定用户之间双向同步；解绑后保留历史副本，后续新增不再同步
 
@@ -112,9 +112,9 @@ App.vue (onLaunch 检查登录态)
 
 ### 三层主题机制
 
-1. **基础/黑夜**：`App.vue` 中 `page` 上定义 CSS 变量（`--bg`、`--text-primary`、`--card-bg` 等）；黑夜模式由页面根节点的 `.theme-dark` / `*-dark` 类覆盖
+1. **基础/黑夜**：`App.vue` 中 `page` 上定义 CSS 变量（`--bg`、`--text-primary` 等）；黑夜模式由页面根节点的 `.theme-dark` / `*-dark` 类覆盖
 2. **资料主题**：`theme-male` / `theme-female` / `theme-neutral`，由用户 `gender` 决定（store/profile-theme.js），页面根节点动态绑定
-3. **SCSS 变量**：`uni.scss` 保留 uni 官方变量 + 日历自定义变量（事件色、人物色、状态色）
+3. **SCSS 变量**：`uni.scss` 保留 uni 官方变量 + 实际引用的日历自定义变量（如运动事件色 `$cal-event-exercise`）
 
 ### 颜色体系
 - 主色 `$uni-color-primary: #007aff`

@@ -13,7 +13,7 @@
 				<view class="trend-point" :style="pointStyle"></view>
 			</view>
 		</view>
-		<view v-if="showAxis" class="trend-axis" :style="chartModel.axisStyle">
+		<view class="trend-axis" :style="chartModel.axisStyle">
 			<text class="trend-axis-label trend-axis-label--start">
 				{{ chartModel.axisLabels.start }}
 			</text>
@@ -57,19 +57,7 @@ const props = defineProps({
 		type: Number,
 		default: 1,
 	},
-	widthRpx: {
-		type: Number,
-		default: 638,
-	},
-	heightRpx: {
-		type: Number,
-		default: 220,
-	},
 	showValue: {
-		type: Boolean,
-		default: true,
-	},
-	showAxis: {
 		type: Boolean,
 		default: true,
 	},
@@ -92,9 +80,11 @@ function formatValue(value) {
 	if (typeof value !== "number" || Number.isNaN(value)) return "--";
 	return `${value.toFixed(props.precision)}${props.unit}`;
 }
+const PLOT_WIDTH_RPX = 638;
+const PLOT_HEIGHT_RPX = 220;
 const pointSizePx = computed(() => rpxToPx(16));
-const plotWidthPx = computed(() => Math.max(rpxToPx(props.widthRpx), 220));
-const plotHeightPx = computed(() => Math.max(rpxToPx(props.heightRpx), 120));
+const plotWidthPx = computed(() => Math.max(rpxToPx(PLOT_WIDTH_RPX), 220));
+const plotHeightPx = computed(() => Math.max(rpxToPx(PLOT_HEIGHT_RPX), 120));
 const pointStyle = computed(() => ({
 	width: `${pointSizePx.value}px`,
 	height: `${pointSizePx.value}px`,

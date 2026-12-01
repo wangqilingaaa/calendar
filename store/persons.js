@@ -27,7 +27,7 @@ export const PERSON_COLORS = [
 ];
 
 /** 兜底人物列表（未登录或加载失败时） */
-export const DEFAULT_PERSONS = Object.freeze([
+const DEFAULT_PERSONS = Object.freeze([
 	{
 		id: "both",
 		name: "共同",
@@ -41,7 +41,7 @@ export const DEFAULT_PERSONS = Object.freeze([
 const PERSON_COLORS_KEY = "person_colors";
 
 /** 读取本地保存的人物配色覆盖（person id → color） */
-export function getPersonColorOverrides() {
+function getPersonColorOverrides() {
 	try {
 		const saved = uni.getStorageSync(PERSON_COLORS_KEY);
 		return saved && typeof saved === "object" ? saved : {};

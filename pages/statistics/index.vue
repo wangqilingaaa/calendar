@@ -85,7 +85,11 @@
 					@tap="toggleActionTrend(item)">
 					<view class="gym-action-row">
 						<view class="gym-action-main">
-							<text class="gym-action-name">{{ item.name }}</text>
+							<view class="gym-action-title">
+								<text class="gym-action-name">{{ item.name }}</text>
+								<text v-if="item.trackingType" class="gym-type-tag">{{ gymTrackingLabel(item.trackingType)
+									}}</text>
+							</view>
 							<text class="gym-action-meta">{{ item.metaText }}</text>
 						</view>
 						<view class="gym-action-bar">
@@ -219,6 +223,7 @@ import { getCurrentProfileThemeClass } from "@/store/profile-theme.js";
 import {
 	formatGymDuration,
 	formatGymDistance,
+	gymTrackingLabel,
 } from "@/utils/exercise.js";
 import AppIcon from "@/components/app-icon/index.vue";
 import TrendLineChart from "@/components/trend-line-chart/index.vue";
@@ -413,6 +418,7 @@ function buildGymStats(events, personList, periodId = "week") {
 		if (!byAction[action]) {
 			byAction[action] = {
 				name: action,
+				trackingType: "",
 				sets: 0,
 				volume: 0,
 				maxWeight: 0,
@@ -425,6 +431,9 @@ function buildGymStats(events, personList, periodId = "week") {
 			};
 		}
 		const actionStat = byAction[action];
+		if (!actionStat.trackingType && trackingType) {
+			actionStat.trackingType = trackingType;
+		}
 		if (trackingType === "cardio") actionStat.hasCardio = true;
 
 		// 组明细逐组累加：次数×负重算容量，时长/距离单独累计供计时与有氧动作展示
@@ -500,6 +509,7 @@ function buildGymStats(events, personList, periodId = "week") {
 
 	result.rankedActions = actionList.map((item) => ({
 		name: item.name,
+		trackingType: item.trackingType,
 		e1rmPoints: item.e1rmPoints,
 		hasHighReps: item.hasHighReps,
 		metaText: buildGymActionMeta(item),
@@ -1290,6 +1300,32 @@ function goBack() {
 	flex-shrink: 0;
 	display: flex;
 	flex-direction: column;
+}
+
+.gym-action-title {
+	display: flex;
+	align-items: center;
+}
+
+.gym-action-title .gym-action-name {
+	flex: 1;
+	min-width: 0;
+}
+
+.gym-type-tag {
+	flex-shrink: 0;
+	margin-left: 8rpx;
+	padding: 0 8rpx;
+	border-radius: 6rpx;
+	font-size: 18rpx;
+	font-weight: 600;
+	color: #388e3c;
+	background: rgba(76, 175, 80, 0.12);
+}
+
+.stats-dark .gym-type-tag {
+	color: #81c784;
+	background: rgba(76, 175, 80, 0.22);
 }
 
 .gym-action-name {
