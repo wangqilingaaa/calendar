@@ -25,7 +25,7 @@ import {
 	queryGymRecordsByMonth,
 	deleteGymRecord,
 } from "@/api/gym-records.js";
-import { formatExerciseTitle } from "@/utils/exercise.js";
+import { summarizeGymSets } from "@/utils/exercise.js";
 
 /* ----- 预定义事件类型 ----- */
 export const EVENT_TYPES = Object.freeze([
@@ -121,25 +121,23 @@ function diaryToEvent(d) {
 /**
  * 将结构化健身记录转换为本地事件。
  * 每条记录独立展示（count 固定为 0，不参与同类合并和加减计数），
- * 编辑与删除直接走健身记录接口。
+ * 编辑与删除直接走健身记录接口。组明细原样保留，展示文本由 summarizeGymSets 生成。
  */
 function gymRecordToEvent(record) {
-	const weight = Number(record.weight) > 0 ? record.weight : "";
+	const sets = Array.isArray(record.sets) ? record.sets : [];
+	// tracking_type 来自动作库（后端读时附带）；缺失时按组明细形态推断
+	const summary = summarizeGymSets(sets, record.tracking_type || "");
+	const titleParts = [record.action_name, summary.text, record.note].filter(
+		Boolean,
+	);
 	return {
 		id: record.id,
 		source: "gym",
 		type: "exercise",
-		title: formatExerciseTitle({
-			action: record.action_name,
-			sets: record.sets,
-			reps: record.reps,
-			weight,
-			note: record.note,
-		}),
+		title: titleParts.join(" · "),
 		action: record.action_name,
-		sets: record.sets,
-		reps: record.reps,
-		weight,
+		sets,
+		trackingType: record.tracking_type || summary.kind,
 		note: record.note || "",
 		count: 0,
 		person: record.person || "both",

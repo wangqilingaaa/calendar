@@ -3,7 +3,7 @@
 		<view class="ex-field">
 			<text class="ex-label">动作</text>
 			<view class="ex-input-wrap">
-				<input class="ex-input" v-model="action" placeholder="输入或选择动作，如 卧推、深蹲"
+				<input class="ex-input" v-model="action" placeholder="输入或选择动作，如 卧推、平板支撑、跑步机"
 					placeholder-class="ex-placeholder" confirm-type="done" />
 			</view>
 			<view v-if="suggestions.length" class="ex-suggest">
@@ -11,7 +11,7 @@
 					<view v-for="item in historySuggestions" :key="item.name" class="ex-suggest-item"
 						:class="{ active: actionKeyword === item.name }" @tap="pickSuggestion(item)">
 						<text class="ex-suggest-name">{{ item.name }}</text>
-						<text class="ex-suggest-last">{{ lastRecordLabel(item.last_record) }}</text>
+						<text class="ex-suggest-last">{{ lastRecordLabel(item) }}</text>
 					</view>
 				</view>
 				<view v-if="tagSuggestions.length" class="ex-suggest-tags">
@@ -24,29 +24,54 @@
 			<text v-else-if="!searching" class="ex-suggest-empty">没有匹配动作，将直接使用自定义名称</text>
 		</view>
 
+		<text class="ex-mode-label">{{ trackingTypeLabel }}</text>
 		<view class="ex-metrics">
-			<view class="ex-metric">
-				<text class="ex-label">组数</text>
-				<view class="ex-metric-box">
-					<input class="ex-metric-input" type="number" v-model="sets" :maxlength="2" confirm-type="done" />
-					<text class="ex-metric-unit">组</text>
+			<template v-if="trackingType === 'cardio'">
+				<view class="ex-metric">
+					<text class="ex-label">时长</text>
+					<view class="ex-metric-box">
+						<input class="ex-metric-input" type="digit" v-model="durationMin" :maxlength="5"
+							confirm-type="done" />
+						<text class="ex-metric-unit">分钟</text>
+					</view>
 				</view>
-			</view>
-			<view class="ex-metric">
-				<text class="ex-label">次数</text>
-				<view class="ex-metric-box">
-					<input class="ex-metric-input" type="number" v-model="reps" :maxlength="3" confirm-type="done" />
-					<text class="ex-metric-unit">次</text>
+				<view class="ex-metric">
+					<text class="ex-label">距离</text>
+					<view class="ex-metric-box">
+						<input class="ex-metric-input" type="digit" v-model="distanceKm" :maxlength="6"
+							placeholder="选填" placeholder-class="ex-placeholder" confirm-type="done" />
+						<text class="ex-metric-unit">km</text>
+					</view>
 				</view>
-			</view>
-			<view class="ex-metric">
-				<text class="ex-label">重量</text>
-				<view class="ex-metric-box">
-					<input class="ex-metric-input" type="digit" v-model="weight" placeholder="选填"
-						placeholder-class="ex-placeholder" confirm-type="done" />
-					<text class="ex-metric-unit">kg</text>
+			</template>
+			<template v-else>
+				<view class="ex-metric">
+					<text class="ex-label">组数</text>
+					<view class="ex-metric-box">
+						<input class="ex-metric-input" type="number" v-model="setsCount" :maxlength="3"
+							confirm-type="done" />
+						<text class="ex-metric-unit">组</text>
+					</view>
 				</view>
-			</view>
+				<view class="ex-metric">
+					<text class="ex-label">{{ trackingType === "duration" ? "每组时长" : "次数" }}</text>
+					<view class="ex-metric-box">
+						<input v-if="trackingType === 'duration'" class="ex-metric-input" type="number"
+							v-model="durationSec" :maxlength="4" confirm-type="done" />
+						<input v-else class="ex-metric-input" type="number" v-model="reps" :maxlength="3"
+							confirm-type="done" />
+						<text class="ex-metric-unit">{{ trackingType === "duration" ? "秒" : "次" }}</text>
+					</view>
+				</view>
+				<view class="ex-metric">
+					<text class="ex-label">{{ trackingType === "duration" ? "负重" : "重量" }}</text>
+					<view class="ex-metric-box">
+						<input class="ex-metric-input" type="digit" v-model="weight" placeholder="选填"
+							placeholder-class="ex-placeholder" confirm-type="done" />
+						<text class="ex-metric-unit">kg</text>
+					</view>
+				</view>
+			</template>
 		</view>
 
 		<view class="ex-field">
@@ -68,7 +93,13 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import AppIcon from "@/components/app-icon/index.vue";
 import { searchGymActions } from "@/api/gym-actions.js";
-import { parseExerciseTitle, formatExerciseTitle } from "@/utils/exercise.js";
+import {
+	parseExerciseTitle,
+	formatExerciseTitle,
+	formatGymDuration,
+	formatGymDistance,
+	summarizeGymSets,
+} from "@/utils/exercise.js";
 
 const props = defineProps({
 	// 旧版运动日记事件编辑时回填的备注文本，挂载时解析为结构化字段
@@ -76,7 +107,7 @@ const props = defineProps({
 		type: String,
 		default: "",
 	},
-	// 结构化健身记录编辑时回填的字段，优先级高于 initialTitle
+	// 结构化健身记录编辑时回填的字段（action + sets 组明细），优先级高于 initialTitle
 	initial: {
 		type: Object,
 		default: null,
@@ -96,34 +127,101 @@ const emit = defineEmits(["submit"]);
 
 const DEFAULT_SETS = "4";
 const DEFAULT_REPS = "10";
+const DEFAULT_DURATION_SEC = "60";
+const DEFAULT_DURATION_MIN = "30";
 
 const action = ref("");
-const sets = ref(DEFAULT_SETS);
+// 记录形态由动作库的 tracking_type 驱动：reps 次数 / duration 计时 / cardio 有氧
+const trackingType = ref("reps");
+const setsCount = ref(DEFAULT_SETS);
 const reps = ref(DEFAULT_REPS);
 const weight = ref("");
+const durationSec = ref(DEFAULT_DURATION_SEC);
+const durationMin = ref(DEFAULT_DURATION_MIN);
+const distanceKm = ref("");
 const note = ref("");
+
+const trackingTypeLabel = computed(() => {
+	if (trackingType.value === "duration") {
+		return "计时动作：按组数 × 每组时长记录，可填负重";
+	}
+	if (trackingType.value === "cardio") {
+		return "有氧动作：记录总时长，距离选填";
+	}
+	return "力量/自重动作：按组数 × 次数记录，负重选填（不填即自重）";
+});
 
 const actionKeyword = computed(() => action.value.trim());
 
+// 用最近一次组明细的首组回填重量（有负重时才回填）
+function applyWeightFromSets(list) {
+	const weighted = list.find((item) => Number(item.weight_kg) > 0);
+	weight.value = weighted ? String(Number(weighted.weight_kg)) : "";
+}
+
+// 用最近一次组明细回填三种形态的输入值
+function applyLastRecord(sets) {
+	const list = Array.isArray(sets) ? sets : [];
+	if (!list.length) return;
+	const first = list[0] || {};
+	if (trackingType.value === "reps") {
+		setsCount.value = String(list.length);
+		if (first.reps != null) reps.value = String(first.reps);
+		applyWeightFromSets(list);
+		return;
+	}
+	if (trackingType.value === "duration") {
+		setsCount.value = String(list.length);
+		if (first.duration_sec != null) {
+			durationSec.value = String(first.duration_sec);
+		}
+		applyWeightFromSets(list);
+		return;
+	}
+	const duration = list.reduce(
+		(sum, item) => sum + (Number(item.duration_sec) || 0),
+		0,
+	);
+	const distance = list.reduce(
+		(sum, item) => sum + (Number(item.distance_m) || 0),
+		0,
+	);
+	if (duration > 0) {
+		durationMin.value = String(Number((duration / 60).toFixed(1)));
+	}
+	distanceKm.value =
+		distance > 0 ? String(Number((distance / 1000).toFixed(2))) : "";
+}
+
 function fillFromSource() {
 	action.value = "";
-	sets.value = DEFAULT_SETS;
+	trackingType.value = "reps";
+	setsCount.value = DEFAULT_SETS;
 	reps.value = DEFAULT_REPS;
 	weight.value = "";
+	durationSec.value = DEFAULT_DURATION_SEC;
+	durationMin.value = DEFAULT_DURATION_MIN;
+	distanceKm.value = "";
 	note.value = "";
 
-	// 结构化健身记录直接回填，无需再从文本解析
+	// 结构化健身记录直接回填组明细，无需再从文本解析
 	if (props.initial && (props.initial.action || props.initial.action_name)) {
 		const source = props.initial;
 		action.value = source.action || source.action_name || "";
-		sets.value = String(source.sets || DEFAULT_SETS);
-		reps.value = String(source.reps || DEFAULT_REPS);
-		const weightValue = Number(source.weight);
-		weight.value =
-			Number.isFinite(weightValue) && weightValue > 0
-				? String(weightValue)
-				: "";
 		note.value = source.note || "";
+		const list = Array.isArray(source.sets) ? source.sets : [];
+		// 优先使用记录携带的动作类型提示，缺失时按组明细形态推断
+		const hintedType = ["reps", "duration", "cardio"].includes(source.trackingType)
+			? source.trackingType
+			: "";
+		trackingType.value =
+			hintedType ||
+			(list.some((item) => Number(item.distance_m) > 0)
+				? "cardio"
+				: list.some((item) => Number(item.duration_sec) > 0)
+					? "duration"
+					: "reps");
+		applyLastRecord(list);
 		return;
 	}
 
@@ -131,7 +229,7 @@ function fillFromSource() {
 	if (!parsed) return;
 	action.value = parsed.action;
 	if (parsed.hasMetrics) {
-		sets.value = parsed.sets;
+		setsCount.value = parsed.sets;
 		reps.value = parsed.reps;
 	}
 	weight.value = parsed.weight;
@@ -162,34 +260,39 @@ async function loadSuggestions(keyword) {
 		if (seq !== searchSeq) return;
 		suggestions.value = (list || []).map((item) => ({
 			name: item.name,
+			tracking_type: item.tracking_type || "reps",
 			last_record: item.last_record || null,
 		}));
 	} catch (_) {
 		// 搜索失败时保留当前联想结果，不打断录入
-	} finally {
+	}
+	finally {
 		if (seq === searchSeq) searching.value = false;
 	}
 }
 
-// 「上次 11-22 · 4组×10次 · 60.5kg」；自重记录不展示 0kg
-function lastRecordLabel(record) {
-	const date = String(record.date || "").slice(5);
-	const weight = Number(record.weight);
-	const weightText = Number.isFinite(weight) && weight > 0 ? `${weight}kg` : "自重";
-	return `上次 ${date} · ${record.sets}组×${record.reps}次 · ${weightText}`;
+// 「上次 11-22 · 4组×10次 · 60kg」「上次 11-22 · 30分钟 · 5km」，按记录形态自动选择文本
+function lastRecordLabel(item) {
+	const record = item.last_record;
+	const date = String((record && record.date) || "").slice(5);
+	const summary = summarizeGymSets(record ? record.sets : [], item.tracking_type);
+	return `上次 ${date}${summary.text ? " · " + summary.text : ""}`;
 }
 
-// 点选动作时带入最近一次组次/重量；编辑已有记录时保留原值
+// 点选动作：切换记录形态并带入最近一次的组明细；编辑已有记录时保留原值
 function pickSuggestion(item) {
 	action.value = item.name;
+	trackingType.value = item.tracking_type || "reps";
 	if (props.editing || !item.last_record) return;
-	const record = item.last_record;
-	sets.value = String(record.sets);
-	reps.value = String(record.reps);
-	const weightValue = Number(record.weight);
-	weight.value =
-		Number.isFinite(weightValue) && weightValue > 0 ? String(weightValue) : "";
+	applyLastRecord(item.last_record.sets);
 }
+
+// 输入的名称与联想项完全一致时，自动切换为该动作的记录形态
+watch([actionKeyword, suggestions], () => {
+	if (props.editing || !actionKeyword.value) return;
+	const match = suggestions.value.find((item) => item.name === actionKeyword.value);
+	if (match) trackingType.value = match.tracking_type || "reps";
+});
 
 watch(actionKeyword, (keyword) => {
 	clearTimeout(searchTimer);
@@ -199,56 +302,128 @@ watch(actionKeyword, (keyword) => {
 onMounted(() => loadSuggestions(actionKeyword.value));
 onBeforeUnmount(() => clearTimeout(searchTimer));
 
+function toast(title) {
+	uni.showToast({ title, icon: "none" });
+}
+
+// 重量输入为选填：空表示自重/不适用；填写则必须是正数
+function readWeightInput() {
+	const text = weight.value.trim();
+	if (!text) return { value: null };
+	const value = parseFloat(text);
+	if (!Number.isFinite(value) || value <= 0) return { error: true };
+	return { value: Number(value.toFixed(2)) };
+}
+
 function handleSubmit() {
 	if (!actionKeyword.value) {
-		uni.showToast({ title: "请输入动作名称", icon: "none" });
+		toast("请输入动作名称");
 		return;
 	}
-	const setsValue = parseInt(sets.value, 10);
-	if (!setsValue || setsValue <= 0) {
-		uni.showToast({ title: "请填写组数", icon: "none" });
-		return;
-	}
-	const repsValue = parseInt(reps.value, 10);
-	if (!repsValue || repsValue <= 0) {
-		uni.showToast({ title: "请填写次数", icon: "none" });
-		return;
-	}
-	const weightText = weight.value.trim();
-	const weightValue = parseFloat(weightText);
-	if (weightText && (!Number.isFinite(weightValue) || weightValue <= 0)) {
-		uni.showToast({ title: "重量填写有误", icon: "none" });
+	const noteText = note.value.trim();
+	const weightInput = readWeightInput();
+	if (weightInput.error) {
+		toast("重量填写有误");
 		return;
 	}
 
-	// 同时输出结构化字段与可读文本：
-	// 新记录走健身记录接口存结构化字段，旧版运动日记编辑仍用 title 回写备注
-	emit("submit", {
-		title: formatExerciseTitle({
+	let sets = [];
+	let title = "";
+
+	if (trackingType.value === "cardio") {
+		const minutes = parseFloat(durationMin.value);
+		if (!Number.isFinite(minutes) || minutes <= 0) {
+			toast("请填写时长");
+			return;
+		}
+		const durationSecValue = Math.round(minutes * 60);
+		if (durationSecValue > 86400) {
+			toast("时长超过 24 小时");
+			return;
+		}
+		const distanceText = distanceKm.value.trim();
+		const distanceValue = parseFloat(distanceText);
+		if (distanceText && (!Number.isFinite(distanceValue) || distanceValue <= 0)) {
+			toast("距离填写有误");
+			return;
+		}
+		const distanceMValue = distanceText ? Math.round(distanceValue * 1000) : 0;
+		const set = { duration_sec: durationSecValue };
+		if (distanceMValue > 0) set.distance_m = distanceMValue;
+		sets = [set];
+		title = [
+			actionKeyword.value,
+			formatGymDuration(durationSecValue),
+			distanceMValue > 0 ? formatGymDistance(distanceMValue) : "",
+			noteText,
+		]
+			.filter(Boolean)
+			.join(" · ");
+	} else if (trackingType.value === "duration") {
+		const countValue = parseInt(setsCount.value, 10);
+		if (!countValue || countValue <= 0) {
+			toast("请填写组数");
+			return;
+		}
+		const seconds = parseInt(durationSec.value, 10);
+		if (!seconds || seconds <= 0) {
+			toast("请填写每组时长（秒）");
+			return;
+		}
+		if (seconds > 86400) {
+			toast("时长超过 24 小时");
+			return;
+		}
+		const setBase = { duration_sec: seconds };
+		if (weightInput.value != null) setBase.weight_kg = weightInput.value;
+		sets = Array.from({ length: countValue }, () => ({ ...setBase }));
+		title = [
+			actionKeyword.value,
+			`${countValue}组×${formatGymDuration(seconds)}`,
+			weightInput.value != null ? `${weightInput.value}kg` : "",
+			noteText,
+		]
+			.filter(Boolean)
+			.join(" · ");
+	} else {
+		const countValue = parseInt(setsCount.value, 10);
+		if (!countValue || countValue <= 0) {
+			toast("请填写组数");
+			return;
+		}
+		const repsValue = parseInt(reps.value, 10);
+		if (!repsValue || repsValue <= 0) {
+			toast("请填写次数");
+			return;
+		}
+		const setBase = { reps: repsValue };
+		if (weightInput.value != null) setBase.weight_kg = weightInput.value;
+		sets = Array.from({ length: countValue }, () => ({ ...setBase }));
+		title = formatExerciseTitle({
 			action: actionKeyword.value,
-			sets: setsValue,
+			sets: countValue,
 			reps: repsValue,
-			weight:
-				Number.isFinite(weightValue) && weightValue > 0
-					? Number(weightValue.toFixed(2))
-					: "",
-			note: note.value.trim(),
-		}),
+			weight: weightInput.value != null ? weightInput.value : "",
+			note: noteText,
+		});
+	}
+
+	// 同时输出结构化组明细与可读文本：
+	// 新记录走健身记录接口存 sets；旧版运动日记编辑仍用 title 回写备注
+	emit("submit", {
+		title,
 		action: actionKeyword.value,
-		sets: setsValue,
-		reps: repsValue,
-		weight:
-			Number.isFinite(weightValue) && weightValue > 0
-				? Number(weightValue.toFixed(2))
-				: "",
-		note: note.value.trim(),
+		sets,
+		note: noteText,
 	});
 }
 
 // 保存成功后保留组次，便于连续记录下一个动作
 function resetAfterAdd() {
 	action.value = "";
+	trackingType.value = "reps";
 	weight.value = "";
+	distanceKm.value = "";
 	note.value = "";
 }
 
@@ -278,6 +453,17 @@ defineExpose({ resetAfterAdd });
 }
 
 .exercise-form-dark .ex-label {
+	color: #8e8e93;
+}
+
+.ex-mode-label {
+	display: block;
+	font-size: 22rpx;
+	color: #999;
+	margin-bottom: 12rpx;
+}
+
+.exercise-form-dark .ex-mode-label {
 	color: #8e8e93;
 }
 

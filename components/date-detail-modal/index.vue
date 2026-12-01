@@ -198,7 +198,11 @@ import {
 	updateGymRecord,
 	deleteGymRecord,
 } from "@/api/gym-records.js";
-import { parseExerciseTitle } from "@/utils/exercise.js";
+import {
+	parseExerciseTitle,
+	summarizeGymSets,
+	serializeGymSets,
+} from "@/utils/exercise.js";
 import { putDiaryStatus } from "../../api/diary";
 
 const props = defineProps({
@@ -282,20 +286,15 @@ const weekdayLabel = computed(() => {
 	return "周" + ["日", "一", "二", "三", "四", "五", "六"][date.getDay()];
 });
 
-// 运动记录展示：结构化健身记录直接读取字段，旧版运动日记从备注文本解析
+// 运动记录展示：结构化健身记录按组明细汇总，旧版运动日记从备注文本解析
 const eventViews = computed(() =>
 	events.value.map((ev) => {
 		if (ev.source === "gym") {
-			const metrics = [
-				`${ev.sets}组×${ev.reps}次`,
-				Number(ev.weight) > 0 ? `${ev.weight}kg` : "",
-			]
-				.filter(Boolean)
-				.join(" · ");
+			const summary = summarizeGymSets(ev.sets, ev.trackingType);
 			return {
 				ev,
 				title: ev.action || typeName(ev.type),
-				metrics,
+				metrics: summary.text,
 				note: ev.note || "",
 			};
 		}
@@ -479,9 +478,8 @@ function startEdit(event) {
 		if (event.source === "gym") {
 			typeFormInitial.value = {
 				action: event.action || "",
-				sets: event.sets,
-				reps: event.reps,
-				weight: event.weight,
+				sets: Array.isArray(event.sets) ? event.sets : [],
+				trackingType: event.trackingType || "",
 				note: event.note || "",
 			};
 		} else {
@@ -535,15 +533,11 @@ async function saveGymRecord(payload, isEditing) {
 	const personPayload = toPersonPayload(personId, persons.value);
 	const todayKey = dateKey(props.year, props.month, props.day);
 	const recordDate = editDate.value || todayKey;
-	const weightValue = Number(payload.weight);
 	const body = {
 		date: recordDate,
 		person: personPayload,
 		action: payload.action,
-		sets: Number(payload.sets),
-		reps: Number(payload.reps),
-		weight:
-			Number.isFinite(weightValue) && weightValue > 0 ? weightValue : 0,
+		sets: Array.isArray(payload.sets) ? payload.sets : [],
 		note: payload.note || "",
 	};
 
@@ -553,9 +547,7 @@ async function saveGymRecord(payload, isEditing) {
 		if (
 			original.action === body.action &&
 			original.person === personId &&
-			Number(original.sets) === body.sets &&
-			Number(original.reps) === body.reps &&
-			Number(original.weight || 0) === body.weight &&
+			serializeGymSets(original.sets) === serializeGymSets(body.sets) &&
 			(original.note || "") === body.note &&
 			recordDate === todayKey
 		) {

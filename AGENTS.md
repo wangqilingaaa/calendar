@@ -29,7 +29,7 @@ calendar/
 ├── components/
 │   ├── app-icon/index.vue       # Remix Icon 封装（ICON_MAP 映射）
 │   ├── date-detail-modal/       # 日期详情弹窗：状态切换 + 事件增删改 + 人物选择 + 类型专属表单调度
-│   ├── exercise-form/           # 运动（健身房）录入表单：动作联想（含上次训练数据）+ 组次/重量/备注，校验后 emit submit
+│   ├── exercise-form/           # 运动（健身房）录入表单：动作联想（含上次训练数据）+ 按 tracking_type 切换次数/计时/有氧三形态，校验后 emit submit
 │   ├── ai-input-modal/          # AI 文字输入、示例提示、解析结果确认
 │   ├── meal-detail-modal/       # 某天某餐次的菜单/原材料编辑
 │   └── trend-line-chart/        # 纯 view 绘制的折线图（体重趋势）
@@ -104,7 +104,7 @@ App.vue (onLaunch 检查登录态)
   - 动态人物列表 = 自己 + 状态为 active 的绑定用户 + 共同（store/persons.js，按 id 去重）
   - `normalizePersonId` 兼容历史值（identity_tag / username / husband / wife / 名称）；`toPersonPayload` 转为接口提交值
 - **体重**：从 `weight` 事件的备注中解析 20–300 区间的数值，统计页按人物生成趋势点
-- **运动（健身房）**：新增运动记录时走 `/gym-records` 结构化存储（动作/组数/次数/重量/备注），日历查询时把健身记录与日记事件合并展示；动作库由后端 `/gym-actions` 提供，输入时按名称模糊搜索（空输入展示常用动作），新动作由健身记录接口自动入库。搜索结果为每个动作附带 `last_record`（当前用户最近一次自主训练，不含绑定同步副本），联想列表展示「上次 日期 · 组次 · 重量」，新增态点选动作时自动带入组次与重量，编辑态不覆盖原值。历史「运动」日记仍按 `动作 · N组×M次 · 重量kg · 备注` 文本解析展示，编辑/删除沿用日记接口
+- **运动（健身房）**：健身记录采用「记录头 + 组明细」结构（`/gym-records`）：一条记录挂若干组，每组用 `reps/weight_kg`（次数/负重）或 `duration_sec/distance_m`（时长/距离）自表达形态，指标列缺省即不适用，自重不填负重。动作库 `/gym-actions` 返回 `tracking_type`（reps 次数 / duration 计时如平板支撑 / cardio 有氧如跑步机）驱动录入表单切换，新动作为空时由健身记录接口按首条记录自动推断。搜索结果的 `last_record` 携带 `{ date, sets: [...] }` 组明细，新增态点选动作时按形态带入组数/时长/距离，编辑态不覆盖原值。日历查询时把健身记录与日记事件合并展示（`utils/exercise.js` 的 `inferGymSetKind/summarizeGymSets` 统一汇总文本），历史「运动」日记仍按 `动作 · N组×M次 · 重量kg · 备注` 文本解析展示
 - **事件编辑**：日记事件调用 `PUT /diary/{id}` 部分更新（未传字段保持原值），健身记录调用 `PUT /gym-records/{id}`；弹窗编辑态可修改日期（支持跨天）/人物/类型/备注；不传 `attachments` 以保留原附件，`CreatedAt` 保持不变
 - **健身同步**：健身记录与日记一致，绑定用户之间双向同步；解绑后保留历史副本，后续新增不再同步
 
@@ -160,7 +160,7 @@ App.vue (onLaunch 检查登录态)
 5. 跨页面共享状态放 `store/`（普通 ES 模块，非 Pinia），页面级数据用 `ref` / `reactive`
 6. 避免在模板中使用复杂表达式，提取为 computed
 7. 单文件尽量保持职责单一；当前页面上限已到 ~1100 行，新增复杂 UI 优先拆到 `components/` 或 `store/`
-8. **类型专属录入表单**：独立成 `components/*-form/` 组件，组件内完成校验并输出结构化字段，通过 `emit("submit", { title, action, sets, reps, weight, note })` 交给宿主落库（`title` 供旧版日记事件回写，结构化字段供 `/gym-records` 使用）；新增时在 `date-detail-modal` 的 `TYPE_FORM_COMPONENTS` 注册即可（props 约定：`initialTitle` 旧版文本回填、`initial` 结构化回填、`editing` 编辑态、`dark` 夜间样式，新增场景通过 `defineExpose` 暴露重置方法）
+8. **类型专属录入表单**：独立成 `components/*-form/` 组件，组件内完成校验并输出结构化字段，通过 `emit("submit", { title, action, sets, note })` 交给宿主落库（`title` 供旧版日记事件回写，`sets` 组明细数组供 `/gym-records` 使用）；新增时在 `date-detail-modal` 的 `TYPE_FORM_COMPONENTS` 注册即可（props 约定：`initialTitle` 旧版文本回填、`initial` 结构化回填、`editing` 编辑态、`dark` 夜间样式，新增场景通过 `defineExpose` 暴露重置方法）
 
 ### 命名规范
 

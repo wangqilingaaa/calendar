@@ -136,3 +136,93 @@ export function normalizeExerciseRemark(rawRemark) {
 	if (!parsed.hasMetrics || !parsed.action) return normalizeText(rawRemark);
 	return formatExerciseTitle(parsed);
 }
+
+/* ============ 结构化组明细（健身记录） ============ */
+
+/**
+ * 从组明细推断记录形态：
+ * 带距离 → cardio；带时长 → duration；否则按次数 → reps。
+ * 数据层以非空指标自表达形态，这里与后端口径保持一致。
+ */
+export function inferGymSetKind(sets) {
+	const list = Array.isArray(sets) ? sets : [];
+	if (list.some((item) => Number(item.distance_m) > 0)) return "cardio";
+	if (list.some((item) => Number(item.duration_sec) > 0)) return "duration";
+	return "reps";
+}
+
+/** 秒数 → 「45秒 / 90秒 / 2分钟 / 30分钟」，两分钟内用秒更符合计时动作习惯 */
+export function formatGymDuration(totalSeconds) {
+	const seconds = Math.max(Math.round(Number(totalSeconds) || 0), 0);
+	if (seconds === 0) return "";
+	if (seconds < 120) return `${seconds}秒`;
+	return `${Number((seconds / 60).toFixed(1))}分钟`;
+}
+
+/** 米数 → 「400m / 5km / 5.2km」 */
+export function formatGymDistance(totalMeters) {
+	const meters = Math.max(Math.round(Number(totalMeters) || 0), 0);
+	if (meters === 0) return "";
+	if (meters < 1000) return `${meters}m`;
+	return `${Number((meters / 1000).toFixed(2))}km`;
+}
+
+/**
+ * 汇总组明细为展示文本，供事件列表、联想「上次记录」复用。
+ * 次数组按首组展示「4组×10次 · 60kg」；时长组累加展示总时长；有氧累加时长与距离。
+ */
+export function summarizeGymSets(sets, trackingType = "") {
+	const list = Array.isArray(sets) ? sets : [];
+	const kind = trackingType || inferGymSetKind(list);
+	if (!list.length) return { kind, count: 0, text: "" };
+
+	if (kind === "cardio") {
+		const duration = list.reduce(
+			(sum, item) => sum + (Number(item.duration_sec) || 0),
+			0,
+		);
+		const distance = list.reduce(
+			(sum, item) => sum + (Number(item.distance_m) || 0),
+			0,
+		);
+		return {
+			kind,
+			count: list.length,
+			text: [
+				formatGymDuration(duration),
+				formatGymDistance(distance),
+			]
+				.filter(Boolean)
+				.join(" · "),
+		};
+	}
+
+	const first = list[0] || {};
+	const weight = Number(first.weight_kg);
+	const weightText = weight > 0 ? `${Number(weight.toFixed(2))}kg` : "";
+	const parts =
+		kind === "duration"
+			? [
+					`${list.length}组×${formatGymDuration(first.duration_sec) || "0秒"}`,
+					weightText,
+				]
+			: [`${list.length}组×${Number(first.reps) || 0}次`, weightText];
+	return {
+		kind,
+		count: list.length,
+		text: parts.filter(Boolean).join(" · "),
+	};
+}
+
+/** 组明细规范化后序列化，用于编辑态判断「是否有修改」 */
+export function serializeGymSets(sets) {
+	const list = Array.isArray(sets) ? sets : [];
+	return JSON.stringify(
+		list.map((item) => [
+			Number(item.reps) || 0,
+			Number(item.weight_kg) || 0,
+			Number(item.duration_sec) || 0,
+			Number(item.distance_m) || 0,
+		]),
+	);
+}

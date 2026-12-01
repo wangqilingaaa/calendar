@@ -1,7 +1,8 @@
 <template>
 	<view v-if="chartModel.points.length" class="trend-chart" :class="{ 'trend-chart--dark': dark }">
 		<view class="trend-plot" :style="chartModel.plotStyle">
-			<view v-for="line in chartModel.gridLines" :key="line.id" class="trend-grid-line" :style="{ top: line.top }">
+			<view v-for="line in chartModel.gridLines" :key="line.id" class="trend-grid-line"
+				:style="[{ top: line.top }, gridOverrideStyle]">
 			</view>
 			<view v-for="segment in chartModel.segments" :key="segment.id" class="trend-line"
 				:style="[segment.style, { background: lineBackground }]"></view>
@@ -38,6 +39,15 @@ const props = defineProps({
 	color: {
 		type: String,
 		default: "#FF6B6B",
+	},
+	// 网格与线段渐变的起点色默认沿用体重红；其他业务（如力量训练）可传自己的色系
+	gridColor: {
+		type: String,
+		default: "",
+	},
+	fadeColor: {
+		type: String,
+		default: "",
 	},
 	unit: {
 		type: String,
@@ -91,7 +101,10 @@ const pointStyle = computed(() => ({
 	borderColor: props.color,
 }));
 const lineBackground = computed(
-	() => `linear-gradient(90deg, rgba(255, 107, 107, 0.55), ${props.color})`,
+	() => `linear-gradient(90deg, ${props.fadeColor || "rgba(255, 107, 107, 0.55)"}, ${props.color})`,
+);
+const gridOverrideStyle = computed(() =>
+	props.gridColor ? { borderTopColor: props.gridColor } : {},
 );
 const chartModel = computed(() => {
 	if (!props.points.length) {
