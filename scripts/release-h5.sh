@@ -82,7 +82,7 @@ if [ "$SKIP_BUILD" = false ]; then
 	sed -i '' -E "s/\"versionCode\"([[:space:]]*:[[:space:]]*)\"?[0-9]+\"?/\"versionCode\"\1\"$NEW_CODE\"/" "$MANIFEST"
 	grep -q "\"versionName\" *: *\"$NEW_NAME\"" "$MANIFEST" || fail "versionName 更新失败"
 	grep -q "\"versionCode\" *: *\"$NEW_CODE\"" "$MANIFEST" || fail "versionCode 更新失败"
-	log "版本号: $CUR_NAME → $NEW_NAME（versionCode $CUR_CODE → $NEW_CODE），发布后记得提交 manifest.json"
+	log "版本号: ${CUR_NAME} → ${NEW_NAME}（versionCode ${CUR_CODE} → ${NEW_CODE}），发布后记得提交 manifest.json"
 
 	log "构建 H5 生产包..."
 	(
