@@ -727,6 +727,12 @@ const BODY_TREND_METRICS = [
 	{ key: "weight_kg", label: "体重", unit: "kg", color: "#FF6B6B" },
 	{ key: "body_fat_pct", label: "体脂率", unit: "%", color: "#FF9800" },
 	{ key: "bmi", label: "BMI", unit: "", color: "#4A90D9" },
+	{ key: "chest_cm", label: "胸围", unit: "cm", color: "#E85D75" },
+	{ key: "waist_cm", label: "腰围", unit: "cm", color: "#4CAF50" },
+	{ key: "hip_cm", label: "臀围", unit: "cm", color: "#9C27B0" },
+	{ key: "arm_cm", label: "臂围", unit: "cm", color: "#00ACC1" },
+	{ key: "thigh_cm", label: "大腿围", unit: "cm", color: "#8D6E63" },
+	{ key: "calf_cm", label: "小腿围", unit: "cm", color: "#607D8B" },
 ];
 
 function buildBodyPoints(records, metricKey) {

@@ -198,7 +198,7 @@ import { usePageHeadStyle } from "@/utils/page-head.js";
 import AppIcon from "@/components/app-icon/index.vue";
 
 /** 版本号：与 manifest.json 的 versionName 保持一致（发版脚本会自动 +1，记得同步） */
-const appVersion = "1.3.7";
+const appVersion = "1.3.9";
 
 /** 资料主题 → 图标主色：app-icon 需要具体色值，读不到 CSS 变量 */
 const THEME_COLORS = {

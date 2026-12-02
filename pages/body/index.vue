@@ -64,7 +64,7 @@
 		<!-- 空状态 -->
 		<view v-else-if="!loading" class="card empty-card">
 			<text class="empty-title">还没有身体记录</text>
-			<text class="empty-desc">记录体重、体脂率、腰围等数据，用于后续趋势分析</text>
+			<text class="empty-desc">记录体重、体脂率、三围与手臂腿部围度，用于后续趋势分析</text>
 			<text class="empty-btn" @tap="openCreate">记一笔</text>
 		</view>
 
@@ -137,7 +137,12 @@ const METRIC_FIELDS = [
 	{ key: "visceral_fat_level", label: "内脏脂肪", unit: "等级", placeholder: "如 8", min: 1, max: 60 },
 	{ key: "bmr_kcal", label: "基础代谢", unit: "kcal", placeholder: "如 1550", min: 500, max: 5000, integer: true },
 	{ key: "height_cm", label: "身高", unit: "cm", placeholder: "如 175", min: 50, max: 250 },
+	{ key: "chest_cm", label: "胸围", unit: "cm", placeholder: "如 95", min: 50, max: 200 },
 	{ key: "waist_cm", label: "腰围", unit: "cm", placeholder: "如 80", min: 30, max: 200 },
+	{ key: "hip_cm", label: "臀围", unit: "cm", placeholder: "如 92", min: 50, max: 200 },
+	{ key: "arm_cm", label: "臂围", unit: "cm", placeholder: "如 32", min: 15, max: 80 },
+	{ key: "thigh_cm", label: "大腿围", unit: "cm", placeholder: "如 55", min: 20, max: 100 },
+	{ key: "calf_cm", label: "小腿围", unit: "cm", placeholder: "如 36", min: 15, max: 80 },
 ];
 
 /* ---- 状态栏 & 胶囊按钮适配（微信 / APK 兼容） ---- */
@@ -254,8 +259,23 @@ function metricChips(record) {
 	if (record.height_cm != null) {
 		chips.push({ key: "height", label: "身高", value: `${formatNumber(record.height_cm)}cm` });
 	}
+	if (record.chest_cm != null) {
+		chips.push({ key: "chest", label: "胸围", value: `${formatNumber(record.chest_cm)}cm` });
+	}
 	if (record.waist_cm != null) {
 		chips.push({ key: "waist", label: "腰围", value: `${formatNumber(record.waist_cm)}cm` });
+	}
+	if (record.hip_cm != null) {
+		chips.push({ key: "hip", label: "臀围", value: `${formatNumber(record.hip_cm)}cm` });
+	}
+	if (record.arm_cm != null) {
+		chips.push({ key: "arm", label: "臂围", value: `${formatNumber(record.arm_cm)}cm` });
+	}
+	if (record.thigh_cm != null) {
+		chips.push({ key: "thigh", label: "大腿围", value: `${formatNumber(record.thigh_cm)}cm` });
+	}
+	if (record.calf_cm != null) {
+		chips.push({ key: "calf", label: "小腿围", value: `${formatNumber(record.calf_cm)}cm` });
 	}
 	return chips;
 }
@@ -289,6 +309,12 @@ const TREND_METRICS = [
 	{ key: "weight_kg", label: "体重", unit: "kg", color: "#FF6B6B" },
 	{ key: "body_fat_pct", label: "体脂率", unit: "%", color: "#FF9800" },
 	{ key: "bmi", label: "BMI", unit: "", color: "#4A90D9" },
+	{ key: "chest_cm", label: "胸围", unit: "cm", color: "#E85D75" },
+	{ key: "waist_cm", label: "腰围", unit: "cm", color: "#4CAF50" },
+	{ key: "hip_cm", label: "臀围", unit: "cm", color: "#9C27B0" },
+	{ key: "arm_cm", label: "臂围", unit: "cm", color: "#00ACC1" },
+	{ key: "thigh_cm", label: "大腿围", unit: "cm", color: "#8D6E63" },
+	{ key: "calf_cm", label: "小腿围", unit: "cm", color: "#607D8B" },
 ];
 
 function trendPointsOf(metric) {
