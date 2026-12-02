@@ -78,97 +78,33 @@
 			</view>
 		</view>
 
-		<!-- ====== 人物颜色（仅本机生效） ====== -->
-		<view v-if="colorPersons.length" class="section-title">人物颜色</view>
-		<view v-if="colorPersons.length" class="card color-card">
-			<view v-for="p in colorPersons" :key="p.id" class="color-row">
-				<view class="color-person">
-					<view class="color-dot" :style="{ backgroundColor: p.color }"></view>
-					<text class="color-name">{{ p.identity_tag || p.name }}</text>
+		<!-- ====== 关系与偏好（进入独立子页面） ====== -->
+		<view class="section-title">关系与偏好</view>
+		<view class="card entry-card">
+			<view class="entry-row" @tap="goBindingPage">
+				<view class="entry-main">
+					<text class="entry-label">伴侣绑定</text>
+					<text class="entry-desc">{{ bindingSummary }}</text>
 				</view>
-				<view class="swatch-row">
-					<view v-for="c in PERSON_COLORS" :key="c" class="swatch"
-						:class="{ 'swatch--active': p.color === c }" :style="{ backgroundColor: c }"
-						@tap="handlePickColor(p, c)">
-						<app-icon v-if="p.color === c" name="check" :size="26" color="#fff" />
+				<view class="entry-value-wrap">
+					<text v-if="pendingIncomingCount" class="entry-badge">{{ pendingIncomingCount }}</text>
+					<text class="profile-arrow">›</text>
+				</view>
+			</view>
+			<view class="profile-divider"></view>
+			<view class="entry-row" @tap="goPersonColorPage">
+				<view class="entry-main">
+					<text class="entry-label">人物颜色</text>
+					<text class="entry-desc">日历色点与事件标签使用的颜色</text>
+				</view>
+				<view class="entry-value-wrap">
+					<view class="entry-dots">
+						<view v-for="p in colorPersons" :key="p.id" class="entry-dot"
+							:style="{ backgroundColor: p.color }"></view>
 					</view>
+					<text class="profile-arrow">›</text>
 				</view>
 			</view>
-			<view class="color-foot">
-				<text class="color-hint">仅本机生效，不会同步到账号</text>
-				<text class="color-reset" @tap="handleResetColors">恢复默认</text>
-			</view>
-		</view>
-
-		<!-- ====== 绑定管理 ====== -->
-		<view class="section-title">伴侣绑定</view>
-
-		<!-- 已绑定的用户 -->
-		<view v-if="activeBindings.length" class="card-list">
-			<view v-for="b in activeBindings" :key="b.id" class="card bind-card">
-				<view class="bind-info">
-					<view class="bind-name-row">
-						<text class="bind-name">{{ partnerName(b) }}</text>
-						<text v-if="partnerGender(b)" class="bind-gender-tag">{{
-							partnerGender(b)
-						}}</text>
-					</view>
-					<text class="bind-date">绑定于 {{ formatDate(b.bound_at) }}</text>
-				</view>
-				<text class="unbind-btn" @tap="handleUnbind(b)">解绑</text>
-			</view>
-		</view>
-
-		<!-- 空状态单独展示，避免用户在没有任何绑定数据时看到一大片留白 -->
-		<view v-if="!activeBindings.length && !incomingRequests.length && !outgoingRequests.length"
-			class="card bind-empty-card">
-			<text class="bind-empty-title">还没有绑定关系</text>
-			<text class="bind-empty-desc">输入对方用户 ID，发送申请后等待对方确认即可</text>
-		</view>
-
-		<!-- 待审批的申请（收到的） -->
-		<view v-if="incomingRequests.length" class="section-title">收到的申请</view>
-		<view v-if="incomingRequests.length" class="card-list">
-			<view v-for="b in incomingRequests" :key="b.id" class="card bind-card">
-				<view class="bind-info">
-					<view class="bind-name-row">
-						<text class="bind-name">{{ partnerName(b) }}</text>
-						<text v-if="partnerGender(b)" class="bind-gender-tag">{{
-							partnerGender(b)
-						}}</text>
-					</view>
-					<text class="bind-date">请求与你绑定</text>
-				</view>
-				<view class="bind-actions">
-					<text class="accept-btn" @tap="handleAccept(b)">同意</text>
-				</view>
-			</view>
-		</view>
-
-		<!-- 已发出的申请 -->
-		<view v-if="outgoingRequests.length" class="section-title">发出的申请</view>
-		<view v-if="outgoingRequests.length" class="card-list">
-			<view v-for="b in outgoingRequests" :key="b.id" class="card bind-card">
-				<view class="bind-info">
-					<view class="bind-name-row">
-						<text class="bind-name">{{ partnerName(b) }}</text>
-						<text v-if="partnerGender(b)" class="bind-gender-tag">{{
-							partnerGender(b)
-						}}</text>
-					</view>
-					<text class="bind-date">等待对方同意</text>
-				</view>
-			</view>
-		</view>
-
-		<!-- ====== 发起绑定 ====== -->
-		<view class="section-title">发起绑定</view>
-		<view class="card apply-card">
-			<view class="apply-row">
-				<input class="apply-input" v-model="targetUserId" type="number" placeholder="输入对方用户 ID" />
-				<text class="apply-btn" @tap="handleApply">发送申请</text>
-			</view>
-			<text class="apply-hint">发送后需要等待对方同意，关系建立后会显示在上方列表</text>
 		</view>
 
 		<!-- ====== 退出 ====== -->
@@ -207,26 +143,16 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { getUser, logout, updateUserFields } from "@/store/auth.js";
 import { getTheme } from "@/store/theme.js";
 import { resolveProfileThemeClass } from "@/store/profile-theme.js";
-import {
-	buildPersons,
-	setPersonColor,
-	clearPersonColors,
-	PERSON_COLORS,
-} from "@/store/persons.js";
-import {
-	getBindings,
-	applyBinding,
-	acceptBinding,
-	unbindBinding,
-} from "@/api/binding.js";
+import { buildPersons } from "@/store/persons.js";
+import { getBindings } from "@/api/binding.js";
 import { updateProfile } from "@/api/auth.js";
 import { getLatestBodyMetric } from "@/api/body-metrics.js";
-import AppIcon from "@/components/app-icon/index.vue";
+import { usePageHeadStyle } from "@/utils/page-head.js";
 
 const isDark = ref(getTheme() === "dark");
 const user = getUser() || {};
@@ -281,10 +207,9 @@ async function handleSaveProfile() {
 	}
 }
 
-const targetUserId = ref("");
 const bindings = ref([]);
 
-/* ---- 人物颜色（仅本机生效） ---- */
+/* ---- 人物颜色预览（仅用于入口卡片的色点，编辑移入独立页面） ---- */
 const colorPersons = ref([]);
 
 // 复用已拉取的绑定数据构建人物列表，避免为配色再请求一次 /binding
@@ -292,87 +217,40 @@ function refreshColorPersons() {
 	colorPersons.value = buildPersons(bindings.value);
 }
 
-function handlePickColor(person, color) {
-	if (person.color === color) return;
-	setPersonColor(person.id, color);
-	person.color = color;
-}
-
-function handleResetColors() {
-	clearPersonColors();
-	refreshColorPersons();
-	uni.showToast({ title: "已恢复默认颜色", icon: "none" });
-}
-
-/* ---- 状态栏 & 胶囊按钮适配（微信 / APK 兼容） ---- */
-const headStyle = computed(() => {
-	const sys = uni.getSystemInfoSync();
-	const statusBarHeight = sys.statusBarHeight || 0;
-	try {
-		// #ifdef MP-WEIXIN
-		const menu = uni.getMenuButtonBoundingClientRect();
-		if (menu && menu.bottom) {
-			const navHeight = menu.bottom + 8;
-			const padRight = sys.windowWidth - menu.left + 12;
-			return {
-				paddingTop: statusBarHeight + "px",
-				height: navHeight - statusBarHeight + "px",
-				lineHeight: menu.height + "px",
-				paddingLeft: "20px",
-				paddingRight: padRight + "px",
-			};
-		}
-		// #endif
-		// APK / H5 回退
-		return {
-			paddingTop: statusBarHeight + "px",
-			height: "44px",
-			lineHeight: "44px",
-			paddingLeft: "20px",
-			paddingRight: "20px",
-		};
-	} catch (e) {
-		return {
-			paddingTop: statusBarHeight + "px",
-			height: "44px",
-			lineHeight: "44px",
-			paddingLeft: "20px",
-			paddingRight: "20px",
-		};
-	}
-});
-
-/* ---- 分类绑定列表 ---- */
+/* ---- 绑定摘要 ---- */
 const activeBindings = computed(() =>
 	bindings.value.filter((b) => b.status === "active"),
 );
-const incomingRequests = computed(() =>
-	bindings.value.filter(
-		(b) => b.status === "pending" && b.role === "receiver",
-	),
+const pendingIncomingCount = computed(
+	() =>
+		bindings.value.filter(
+			(b) => b.status === "pending" && b.role === "receiver",
+		).length,
 );
-const outgoingRequests = computed(() =>
-	bindings.value.filter(
-		(b) => b.status === "pending" && b.role === "requester",
-	),
-);
+
+const bindingSummary = computed(() => {
+	const names = activeBindings.value.map(partnerName);
+	if (names.length) {
+		return `已绑定 ${names.join("、")}`;
+	}
+	return pendingIncomingCount.value
+		? `${pendingIncomingCount.value} 条申请待处理`
+		: "未绑定";
+});
 
 /* ---- 对方显示名 ---- */
 function partnerName(b) {
 	if (b.partner_user) {
-		return b.partner_user.username || "用户" + b.partner_user_id;
+		return (
+			b.partner_user.identity_tag ||
+			b.partner_user.username ||
+			"用户" + b.partner_user_id
+		);
 	}
 	return "用户" + (b.partner_user_id || "?");
 }
 
-/* ---- 对方性别 ---- */
-function partnerGender(b) {
-	return b.partner_user
-		? `${b.partner_user.identity_tag} ${b.partner_user.gender}` || ""
-		: "";
-}
-
-/* ---- 加载绑定列表 ---- */
+/* ---- 加载绑定列表（仅用于摘要与配色预览） ---- */
 async function loadBindings() {
 	try {
 		const result = await getBindings();
@@ -383,7 +261,17 @@ async function loadBindings() {
 	refreshColorPersons();
 }
 
-onMounted(loadBindings);
+/* ---- 子页面跳转 ---- */
+function goBindingPage() {
+	uni.navigateTo({ url: "/pages/binding/index" });
+}
+
+function goPersonColorPage() {
+	uni.navigateTo({ url: "/pages/person-color/index" });
+}
+
+/* ---- 状态栏 & 胶囊按钮适配（微信 / APK 兼容） ---- */
+const headStyle = usePageHeadStyle();
 
 /* ---- 身体档案 ---- */
 const latestBody = ref(null);
@@ -405,40 +293,13 @@ function goBodyPage() {
 	uni.navigateTo({ url: "/pages/body/index" });
 }
 
-// onShow 覆盖首次进入与从身体记录页返回的场景
-onShow(loadLatestBody);
+// onShow 覆盖首次进入，以及从身体记录 / 绑定 / 人物颜色等子页面返回的场景
+onShow(() => {
+	loadLatestBody();
+	loadBindings();
+});
 
 /* ---- 操作 ---- */
-async function handleApply() {
-	const id = parseInt(targetUserId.value);
-	if (!id || id === userId) {
-		uni.showToast({ title: "请输入有效的用户 ID", icon: "none" });
-		return;
-	}
-	try {
-		await applyBinding(id);
-		targetUserId.value = "";
-		uni.showToast({ title: "申请已发送", icon: "success" });
-		loadBindings();
-	} catch (_) { }
-}
-
-async function handleAccept(b) {
-	try {
-		await acceptBinding(b.id);
-		uni.showToast({ title: "已同意", icon: "success" });
-		loadBindings();
-	} catch (_) { }
-}
-
-async function handleUnbind(b) {
-	try {
-		await unbindBinding(b.id);
-		uni.showToast({ title: "已解绑", icon: "success" });
-		loadBindings();
-	} catch (_) { }
-}
-
 function handleLogout() {
 	uni.showModal({
 		title: "退出登录",
@@ -450,11 +311,6 @@ function handleLogout() {
 			}
 		},
 	});
-}
-
-function formatDate(d) {
-	if (!d) return "";
-	return d.substring(0, 10);
 }
 
 function goBack() {
@@ -599,161 +455,89 @@ function goBack() {
 	color: var(--theme-primary);
 }
 
-/* ---- 绑定列表 ---- */
-.card-list {
-	display: flex;
+/* ---- 关系与偏好入口 ---- */
+.entry-card {
 	flex-direction: column;
-	gap: 12rpx;
+	align-items: stretch;
+	padding: 0 28rpx;
 }
 
-.bind-card {
+.entry-row {
+	display: flex;
+	align-items: center;
 	justify-content: space-between;
-	margin: 0 24rpx;
-	padding: 26rpx 28rpx;
-	min-height: 120rpx;
+	min-height: 116rpx;
+	padding: 18rpx 0;
 }
 
-.bind-info {
+.entry-row:active {
+	opacity: 0.6;
+}
+
+.entry-main {
 	flex: 1;
 	min-width: 0;
 }
 
-.bind-name-row {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 12rpx;
-}
-
-.bind-name {
-	font-size: 30rpx;
-	font-weight: 600;
+.entry-label {
+	font-size: 28rpx;
+	font-weight: 500;
 	color: #1a1a1a;
+	display: block;
 }
 
-.user-dark .bind-name {
+.user-dark .entry-label {
 	color: #e5e5e7;
 }
 
-.bind-gender-tag {
-	font-size: 20rpx;
-	color: var(--theme-primary-strong);
-	background: var(--theme-soft-bg);
-	padding: 6rpx 14rpx;
-	border-radius: 18rpx;
-}
-
-.user-dark .bind-gender-tag {
-	color: var(--theme-primary);
-	background: var(--theme-soft-bg-dark);
-}
-
-.bind-date {
+.entry-desc {
+	margin-top: 8rpx;
 	font-size: 22rpx;
 	color: #8a8f99;
-	margin-top: 10rpx;
 	display: block;
-	line-height: 1.4;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
-.user-dark .bind-date {
+.user-dark .entry-desc {
 	color: #8e8e93;
 }
 
-.bind-actions {
+.entry-value-wrap {
 	display: flex;
 	align-items: center;
 	flex-shrink: 0;
 	margin-left: 20rpx;
 }
 
-.unbind-btn {
-	font-size: 24rpx;
-	color: #ff3b30;
-	padding: 14rpx 26rpx;
-	background: rgba(255, 59, 48, 0.1);
+.entry-badge {
+	min-width: 34rpx;
+	height: 34rpx;
+	line-height: 34rpx;
+	padding: 0 10rpx;
 	border-radius: 999rpx;
-	font-weight: 600;
-}
-
-.unbind-btn:active {
-	opacity: 0.6;
-}
-
-.accept-btn {
-	font-size: 24rpx;
+	background: #ff3b30;
 	color: #fff;
-	background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary));
-	padding: 14rpx 28rpx;
-	border-radius: 999rpx;
-	font-weight: 600;
-	box-shadow: 0 10rpx 20rpx var(--theme-ring);
-}
-
-.accept-btn:active {
-	opacity: 0.75;
-}
-
-/* ---- 发起绑定 ---- */
-.apply-row {
-	display: flex;
-	align-items: center;
-	width: 100%;
-	gap: 16rpx;
-}
-
-.apply-card {
-	/* 输入区既要像表单，也要保持和页面卡片体系一致 */
-	flex-direction: column;
-	align-items: stretch;
-}
-
-.apply-input {
-	flex: 1;
-	height: 84rpx;
-	border: 2rpx solid var(--theme-ring);
-	border-radius: 40rpx;
-	padding: 0 28rpx;
-	font-size: 26rpx;
-	background: rgba(255, 255, 255, 0.96);
-	color: #1a1a1a;
-	box-sizing: border-box;
-	box-shadow: inset 0 0 0 2rpx transparent;
-}
-
-.user-dark .apply-input {
-	background: #3a3a3c;
-	border-color: var(--theme-soft-bg-dark);
-	color: #e5e5e7;
-}
-
-.apply-btn {
-	flex-shrink: 0;
-	padding: 0 34rpx;
-	height: 84rpx;
-	line-height: 84rpx;
-	background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary));
-	color: #fff;
-	border-radius: 40rpx;
-	font-size: 26rpx;
+	font-size: 20rpx;
 	font-weight: 600;
 	text-align: center;
-	box-shadow: 0 12rpx 24rpx var(--theme-ring);
+	margin-right: 8rpx;
 }
 
-.apply-btn:active {
-	opacity: 0.75;
+.entry-dots {
+	display: flex;
+	align-items: center;
+	gap: 8rpx;
+	max-width: 220rpx;
+	overflow: hidden;
 }
 
-.apply-hint {
-	font-size: 22rpx;
-	color: #8a8f99;
-	margin-top: 16rpx;
-	line-height: 1.5;
-}
-
-.user-dark .apply-hint {
-	color: #8e8e93;
+.entry-dot {
+	width: 22rpx;
+	height: 22rpx;
+	border-radius: 50%;
+	flex-shrink: 0;
 }
 
 .logout-btn {
@@ -981,104 +765,6 @@ function goBack() {
 	color: #8e8e93;
 }
 
-/* ---- 人物颜色 ---- */
-.color-card {
-	flex-direction: column;
-	align-items: stretch;
-	padding: 24rpx 28rpx;
-}
-
-.color-row {
-	padding: 14rpx 0;
-}
-
-.color-person {
-	display: flex;
-	align-items: center;
-}
-
-.color-dot {
-	width: 24rpx;
-	height: 24rpx;
-	border-radius: 50%;
-	margin-right: 14rpx;
-	flex-shrink: 0;
-}
-
-.color-name {
-	font-size: 28rpx;
-	font-weight: 500;
-	color: #1a1a1a;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.user-dark .color-name {
-	color: #e5e5e7;
-}
-
-.swatch-row {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 20rpx;
-	margin-top: 18rpx;
-}
-
-.swatch {
-	width: 64rpx;
-	height: 64rpx;
-	border-radius: 50%;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	box-sizing: border-box;
-	border: 2rpx solid rgba(0, 0, 0, 0.06);
-}
-
-.swatch:active {
-	opacity: 0.8;
-}
-
-.swatch--active {
-	transform: scale(1.1);
-	box-shadow: 0 8rpx 18rpx rgba(31, 47, 70, 0.32),
-		0 16rpx 32rpx rgba(31, 47, 70, 0.18);
-}
-
-.color-foot {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	margin-top: 10rpx;
-	padding-top: 18rpx;
-	border-top: 1rpx solid #edf0f5;
-}
-
-.user-dark .color-foot {
-	border-top-color: #48484a;
-}
-
-.color-hint {
-	font-size: 22rpx;
-	color: #8a8f99;
-}
-
-.user-dark .color-hint {
-	color: #8e8e93;
-}
-
-.color-reset {
-	font-size: 24rpx;
-	font-weight: 600;
-	color: var(--theme-primary-strong);
-	padding: 6rpx 0 6rpx 20rpx;
-}
-
-.user-dark .color-reset {
-	color: var(--theme-primary);
-}
-
 /* ---- 编辑资料弹窗 ---- */
 .profile-mask {
 	position: fixed;
@@ -1209,33 +895,5 @@ function goBack() {
 
 .modal-btn:active {
 	opacity: 0.75;
-}
-
-.bind-empty-card {
-	/* 空状态也复用卡片视觉，避免页面在无数据时显得像未渲染完成 */
-	flex-direction: column;
-	align-items: flex-start;
-	padding: 30rpx 28rpx;
-}
-
-.bind-empty-title {
-	font-size: 28rpx;
-	font-weight: 600;
-	color: #1a1a1a;
-}
-
-.bind-empty-desc {
-	margin-top: 10rpx;
-	font-size: 24rpx;
-	line-height: 1.6;
-	color: #8a8f99;
-}
-
-.user-dark .bind-empty-title {
-	color: #e5e5e7;
-}
-
-.user-dark .bind-empty-desc {
-	color: #8e8e93;
 }
 </style>

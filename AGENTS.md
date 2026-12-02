@@ -24,7 +24,9 @@ calendar/
 │   ├── login/index.vue          # 登录/注册 + 微信一键登录（未登录时跳转至此）
 │   ├── index/index.vue          # 日历主页：月历网格 + 人物色点 + 状态标记 + 计数角标 + AI 录入
 │   ├── statistics/index.vue     # 统计页：本周/本月/上个月，人物×类别聚合 + 体重趋势图
-│   ├── user/index.vue           # 我的：资料编辑（身份标签/性别）、伴侣绑定、退出登录
+│   ├── user/index.vue           # 我的：资料编辑（身份标签/性别）、身体档案入口、关系与偏好入口、退出登录
+│   ├── binding/index.vue        # 伴侣绑定：已绑定/收到申请/发出申请 + 发起绑定 + 解绑
+│   ├── person-color/index.vue   # 人物颜色：按人物选配色 + 恢复默认（仅本机生效）
 │   └── weekly-meal/index.vue    # 本周餐计划：7 天 × 4 餐次 + 原材料清单
 ├── components/
 │   ├── app-icon/index.vue       # Remix Icon 封装（ICON_MAP 映射）
@@ -49,6 +51,9 @@ calendar/
 │   ├── auth.js                  # 用户信息与登录态（storage 持久化）
 │   ├── theme.js                 # 黑夜模式切换（storage key: app_theme）
 │   └── profile-theme.js         # 按用户性别返回资料主题类
+├── utils/
+│   ├── exercise.js              # 健身组明细汇总文本
+│   └── page-head.js             # usePageHeadStyle：custom 导航栏的状态栏/胶囊适配
 ├── scripts/
 │   └── release-h5.sh            # H5 发版：构建/上传/备份/切换/健康检查
 ├── static/fonts/                # remixicon.css + woff2 字体

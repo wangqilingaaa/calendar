@@ -35,6 +35,20 @@
 			}
 		},
 		{
+			"path": "pages/binding/index",
+			"style": {
+				"navigationBarTitleText": "伴侣绑定",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/person-color/index",
+			"style": {
+				"navigationBarTitleText": "人物颜色",
+				"navigationStyle": "custom"
+			}
+		},
+		{
 			"path": "pages/weekly-meal/index",
 			"style": {
 				"navigationBarTitleText": "本周餐计划",
