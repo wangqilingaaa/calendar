@@ -127,6 +127,44 @@
 			</view>
 		</view>
 
+		<!-- ====== 身体数据 ====== -->
+		<view v-if="bodyStats.hasData" class="card body-panel">
+			<view class="body-head">
+				<view class="body-title-wrap">
+					<app-icon name="weight" :size="34" color="#FF6B6B" />
+					<text class="body-title">身体数据</text>
+				</view>
+				<text class="body-times">{{ bodyStats.count }} 次记录 · 最近 {{ bodyStats.latest.date }}</text>
+			</view>
+
+			<view class="body-summary">
+				<view class="body-metric">
+					<text class="body-metric-label">最新体重</text>
+					<text class="body-metric-value">{{ bodyStats.latest.weightText }}</text>
+				</view>
+				<view class="body-metric">
+					<text class="body-metric-label">体脂率</text>
+					<text class="body-metric-value">{{ bodyStats.latest.fatText }}</text>
+				</view>
+				<view class="body-metric">
+					<text class="body-metric-label">BMI</text>
+					<text class="body-metric-value">{{ bodyStats.latest.bmiText }}</text>
+				</view>
+			</view>
+
+			<view v-if="bodyStats.trendOptions.length" class="body-trend">
+				<view class="body-trend-chips">
+					<view v-for="opt in bodyStats.trendOptions" :key="opt.key" class="body-trend-chip"
+						:class="{ 'body-trend-chip--active': bodyStats.activeMetric.key === opt.key }"
+						@tap="bodyMetricKey = opt.key">{{ opt.label }}</view>
+				</view>
+				<view class="body-chart-wrap">
+					<trend-line-chart :points="bodyStats.trendPoints" :color="bodyStats.activeMetric.color"
+						:unit="bodyStats.activeMetric.unit" :dark="isDark" />
+				</view>
+			</view>
+		</view>
+
 		<!-- ====== 人物卡片 ====== -->
 		<view v-for="person in personStats" :key="person.id" class="person-card">
 			<!-- 人物头部 -->
@@ -161,45 +199,7 @@
 				</view>
 			</view>
 
-			<!-- 体重使用折线图单独展示，避免和普通“次数统计”混在一起 -->
-			<view v-if="person.weight.total > 0" class="weight-panel">
-				<view class="weight-head">
-					<view class="weight-title-wrap">
-						<app-icon name="weight" :size="34" :color="person.weight.color" />
-						<text class="weight-title">体重趋势</text>
-					</view>
-					<text class="weight-times">记录 {{ person.weight.total }} 次</text>
-				</view>
-
-				<view v-if="person.weight.points.length" class="weight-summary">
-					<view class="weight-metric">
-						<text class="weight-metric-label">最新</text>
-						<text class="weight-metric-value">{{
-							formatWeight(person.weight.latest)
-						}}</text>
-					</view>
-					<view class="weight-metric">
-						<text class="weight-metric-label">最低</text>
-						<text class="weight-metric-value">{{
-							formatWeight(person.weight.min)
-						}}</text>
-					</view>
-					<view class="weight-metric">
-						<text class="weight-metric-label">最高</text>
-						<text class="weight-metric-value">{{
-							formatWeight(person.weight.max)
-						}}</text>
-					</view>
-				</view>
-
-				<view v-if="person.weight.points.length" class="weight-chart-wrap">
-					<trend-line-chart :points="person.weight.points" :color="person.weight.color" unit="kg" :dark="isDark" />
-				</view>
-
-				<text v-else class="empty-text">已记录体重事件，但备注里还没有可识别的数值</text>
-			</view>
-
-			<text v-if="!person.displayTypes.length && person.weight.total === 0" class="empty-text">暂无数据</text>
+			<text v-if="!person.displayTypes.length" class="empty-text">暂无数据</text>
 		</view>
 
 		<view v-if="!personStats.length" class="empty-card">
@@ -218,6 +218,7 @@ import {
 	dateKey,
 } from "@/store/calendar.js";
 import { loadPersons, normalizePersonId } from "@/store/persons.js";
+import { queryBodyMetricsByRange } from "@/api/body-metrics.js";
 import { getTheme } from "@/store/theme.js";
 import { getCurrentProfileThemeClass } from "@/store/profile-theme.js";
 import {
@@ -285,6 +286,9 @@ const period = ref("week");
 const stats = ref({ week: [], month: [], lastMonth: [] });
 const rawEvents = ref({ week: [], month: [], lastMonth: [] });
 const activeDaysCount = ref({ week: 0, month: 0, lastMonth: 0 });
+/* 身体测量记录只跟当前账号走，独立于日记事件聚合 */
+const bodyRecords = ref({ week: [], month: [], lastMonth: [] });
+const bodyMetricKey = ref("weight_kg");
 
 /* ---- 动态人物列表 ---- */
 const persons = ref(PERSONS);
@@ -297,9 +301,9 @@ function getSeedPersons(list = []) {
 	return seed;
 }
 
-function formatWeight(value) {
+function formatBodyNumber(value) {
 	if (typeof value !== "number" || Number.isNaN(value)) return "--";
-	return `${value.toFixed(1)}kg`;
+	return String(Number(value.toFixed(1)));
 }
 
 /* ---- 力量训练统计 ---- */
@@ -613,81 +617,6 @@ function toggleActionTrend(item) {
 	expandedAction.value = expandedAction.value === item.name ? "" : item.name;
 }
 
-function parseWeightValue(text) {
-	if (!text) return null;
-
-	// 体重备注里可能混有“62.5kg”“126斤”“晨起 62.3”这类文本，
-	// 这里优先提取一个合理区间内的数值，避免误把日期、步数等大数字当成体重。
-	const matches = String(text).match(/-?\d+(?:\.\d+)?/g);
-	if (!matches || !matches.length) return null;
-
-	for (const raw of matches) {
-		const value = Number(raw);
-		if (!Number.isFinite(value)) continue;
-		if (value >= 20 && value <= 300) return value;
-	}
-
-	return null;
-}
-
-function createEmptyWeightStats() {
-	return {
-		points: [],
-		min: null,
-		max: null,
-		latest: null,
-	};
-}
-
-function buildWeightStats(points) {
-	if (!points.length) return createEmptyWeightStats();
-	const values = points.map((point) => point.value);
-	const min = Math.min(...values);
-	const max = Math.max(...values);
-	return {
-		points,
-		min,
-		max,
-		latest: points[points.length - 1] ? points[points.length - 1].value : null,
-	};
-}
-
-function buildWeightSeriesMap(events, personList) {
-	const seedPersons = getSeedPersons(personList);
-	const result = {};
-
-	seedPersons.forEach((person) => {
-		result[person.id] = createEmptyWeightStats();
-	});
-
-	const grouped = {};
-	events.forEach((event) => {
-		if (event.type !== "weight") return;
-
-		const personId = normalizePersonId(event.person || "both", personList);
-		const value = parseWeightValue(event.title);
-		if (value === null) return;
-
-		if (!grouped[personId]) grouped[personId] = [];
-		grouped[personId].push({
-			id: event.id || `${event.date}-${personId}-${grouped[personId].length}`,
-			date: event.date || "",
-			value,
-			createdAt: event.createdAt || "",
-		});
-	});
-
-	Object.keys(grouped).forEach((personId) => {
-		grouped[personId].sort((a, b) => {
-			if (a.date !== b.date) return String(a.date).localeCompare(String(b.date));
-			return String(a.createdAt).localeCompare(String(b.createdAt));
-		});
-		result[personId] = buildWeightStats(grouped[personId]);
-	});
-
-	return result;
-}
-
 async function loadStats() {
 	const now = new Date();
 
@@ -697,52 +626,81 @@ async function loadStats() {
 	monday.setDate(now.getDate() - dow + 1);
 	const sunday = new Date(monday);
 	sunday.setDate(monday.getDate() + 6);
-	const weekEvents = await getDateRangeEvents(
+	const weekRange = [
 		dateKey(monday.getFullYear(), monday.getMonth(), monday.getDate()),
 		dateKey(sunday.getFullYear(), sunday.getMonth(), sunday.getDate()),
-	);
+	];
 
 	// 本月
-	const monthEvents = await getDateRangeEvents(
+	const monthRange = [
 		dateKey(now.getFullYear(), now.getMonth(), 1),
 		dateKey(
 			now.getFullYear(),
 			now.getMonth(),
 			new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(),
 		),
-	);
+	];
 
-        // 上个月
-        // 这里先定位到上个月 1 号，再取该月最后一天。
-        // 这样跨年场景（例如 1 月查看上一年 12 月）也能自然兼容。
-        const lastMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-        const lastMonthEvents = await getDateRangeEvents(
-                dateKey(lastMonthDate.getFullYear(), lastMonthDate.getMonth(), 1),
-                dateKey(
-                        lastMonthDate.getFullYear(),
-                        lastMonthDate.getMonth(),
-                        new Date(
-                                lastMonthDate.getFullYear(),
-                                lastMonthDate.getMonth() + 1,
-                                0,
-                        ).getDate(),
-                ),
-        );
+	// 上个月
+	// 这里先定位到上个月 1 号，再取该月最后一天。
+	// 这样跨年场景（例如 1 月查看上一年 12 月）也能自然兼容。
+	const lastMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+	const lastMonthRange = [
+		dateKey(lastMonthDate.getFullYear(), lastMonthDate.getMonth(), 1),
+		dateKey(
+			lastMonthDate.getFullYear(),
+			lastMonthDate.getMonth(),
+			new Date(
+				lastMonthDate.getFullYear(),
+				lastMonthDate.getMonth() + 1,
+				0,
+			).getDate(),
+		),
+	];
+
+	const [
+		weekEvents,
+		monthEvents,
+		lastMonthEvents,
+		weekBody,
+		monthBody,
+		lastMonthBody,
+	] = await Promise.all([
+		getDateRangeEvents(...weekRange),
+		getDateRangeEvents(...monthRange),
+		getDateRangeEvents(...lastMonthRange),
+		queryBodyMetricsByRange(...weekRange).catch(() => null),
+		queryBodyMetricsByRange(...monthRange).catch(() => null),
+		queryBodyMetricsByRange(...lastMonthRange).catch(() => null),
+	]);
+
+	bodyRecords.value = {
+		week: Array.isArray(weekBody?.records) ? weekBody.records : [],
+		month: Array.isArray(monthBody?.records) ? monthBody.records : [],
+		lastMonth: Array.isArray(lastMonthBody?.records) ? lastMonthBody.records : [],
+	};
+
+	// 体重趋势改由身体测量记录承载，旧「体重」日记事件不再进入统计口径
+	const dropLegacyWeight = (events) =>
+		events.filter((event) => event.type !== "weight");
+	const weekStatsEvents = dropLegacyWeight(weekEvents);
+	const monthStatsEvents = dropLegacyWeight(monthEvents);
+	const lastMonthStatsEvents = dropLegacyWeight(lastMonthEvents);
 
 	rawEvents.value = {
-		week: weekEvents,
-		month: monthEvents,
-                lastMonth: lastMonthEvents,
+		week: weekStatsEvents,
+		month: monthStatsEvents,
+		lastMonth: lastMonthStatsEvents,
 	};
 	stats.value = {
-		week: aggregateByPersonThenType(weekEvents, persons.value),
-		month: aggregateByPersonThenType(monthEvents, persons.value),
-                lastMonth: aggregateByPersonThenType(lastMonthEvents, persons.value),
+		week: aggregateByPersonThenType(weekStatsEvents, persons.value),
+		month: aggregateByPersonThenType(monthStatsEvents, persons.value),
+		lastMonth: aggregateByPersonThenType(lastMonthStatsEvents, persons.value),
 	};
 	activeDaysCount.value = {
-		week: new Set(weekEvents.map((event) => event.date || "")).size,
-		month: new Set(monthEvents.map((event) => event.date || "")).size,
-                lastMonth: new Set(lastMonthEvents.map((event) => event.date || "")).size,
+		week: new Set(weekStatsEvents.map((event) => event.date || "")).size,
+		month: new Set(monthStatsEvents.map((event) => event.date || "")).size,
+		lastMonth: new Set(lastMonthStatsEvents.map((event) => event.date || "")).size,
 	};
 }
 
@@ -753,34 +711,65 @@ async function loadStats() {
 	await loadStats();
 })();
 
-const personStats = computed(() => {
-	const list = stats.value[period.value] || [];
-	const weightSeriesMap = buildWeightSeriesMap(
-		rawEvents.value[period.value] || [],
-		persons.value,
-	);
-
-	// 这里把“体重”从普通类型列表里剥离出来：
-	// 1. 普通事件继续展示次数对比；
-	// 2. 体重改为趋势图，才能表达真实变化。
-	return list.map((person) => ({
+const personStats = computed(() =>
+	(stats.value[period.value] || []).map((person) => ({
 		...person,
-		displayTypes: person.types.filter((type) => type.id !== "weight"),
-		weight: {
-			total:
-				person.types.find((type) => type.id === "weight")?.total || 0,
-			color:
-				person.types.find((type) => type.id === "weight")?.color ||
-				"#FF6B6B",
-			...(weightSeriesMap[person.id] || createEmptyWeightStats()),
-		},
+		displayTypes: person.types,
 		maxTypeTotal: Math.max(
 			1,
-			...person.types
-				.filter((type) => type.id !== "weight")
-				.map((type) => type.total),
+			...person.types.map((type) => type.total),
 		),
-	}));
+	})),
+);
+
+/* ---- 身体数据面板（仅当前账号） ---- */
+const BODY_TREND_METRICS = [
+	{ key: "weight_kg", label: "体重", unit: "kg", color: "#FF6B6B" },
+	{ key: "body_fat_pct", label: "体脂率", unit: "%", color: "#FF9800" },
+	{ key: "bmi", label: "BMI", unit: "", color: "#4A90D9" },
+];
+
+function buildBodyPoints(records, metricKey) {
+	return records
+		.filter((record) => typeof record[metricKey] === "number")
+		.map((record) => ({
+			id: record.id,
+			date: record.date,
+			value: record[metricKey],
+		}));
+}
+
+const bodyStats = computed(() => {
+	const records = bodyRecords.value[period.value] || [];
+	const latest = records.length ? records[records.length - 1] : null;
+	const trendOptions = BODY_TREND_METRICS.filter(
+		(metric) => buildBodyPoints(records, metric.key).length > 0,
+	);
+	const activeMetric =
+		trendOptions.find((metric) => metric.key === bodyMetricKey.value) ||
+		trendOptions[0] ||
+		BODY_TREND_METRICS[0];
+
+	return {
+		hasData: records.length > 0,
+		count: records.length,
+		latest: {
+			date: latest ? latest.date : "",
+			weightText:
+				latest && latest.weight_kg != null
+					? `${formatBodyNumber(latest.weight_kg)}kg`
+					: "--",
+			fatText:
+				latest && latest.body_fat_pct != null
+					? `${formatBodyNumber(latest.body_fat_pct)}%`
+					: "--",
+			bmiText:
+				latest && latest.bmi != null ? formatBodyNumber(latest.bmi) : "--",
+		},
+		trendOptions,
+		activeMetric,
+		trendPoints: buildBodyPoints(records, activeMetric.key).slice(-30),
+	};
 });
 
 const totalEvents = computed(() =>
@@ -1068,56 +1057,46 @@ function goBack() {
 	color: #e5e5e7;
 }
 
-/* ====== 体重趋势 ====== */
-.weight-panel {
-	margin-top: 8rpx;
-	padding-top: 20rpx;
-	border-top: 1rpx solid #eee;
-}
-
-.stats-dark .weight-panel {
-	border-top-color: #38383a;
-}
-
-.weight-head {
+/* ====== 身体数据 ====== */
+.body-head {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	margin-bottom: 20rpx;
 }
 
-.weight-title-wrap {
+.body-title-wrap {
 	display: flex;
 	align-items: center;
 }
 
-.weight-title {
+.body-title {
 	margin-left: 10rpx;
 	font-size: 28rpx;
 	font-weight: 700;
 	color: #1a1a1a;
 }
 
-.stats-dark .weight-title {
+.stats-dark .body-title {
 	color: #e5e5e7;
 }
 
-.weight-times {
-	font-size: 24rpx;
+.body-times {
+	font-size: 22rpx;
 	color: #999;
 }
 
-.stats-dark .weight-times {
+.stats-dark .body-times {
 	color: #8e8e93;
 }
 
-.weight-summary {
+.body-summary {
 	display: flex;
 	justify-content: space-between;
 	margin-bottom: 20rpx;
 }
 
-.weight-metric {
+.body-metric {
 	flex: 1;
 	padding: 18rpx 20rpx;
 	border-radius: 18rpx;
@@ -1125,37 +1104,74 @@ function goBack() {
 	margin-right: 16rpx;
 }
 
-.weight-metric:last-child {
+.body-metric:last-child {
 	margin-right: 0;
 }
 
-.stats-dark .weight-metric {
+.stats-dark .body-metric {
 	background: rgba(255, 107, 107, 0.14);
 }
 
-.weight-metric-label {
+.body-metric-label {
 	display: block;
 	font-size: 22rpx;
 	color: #999;
 	margin-bottom: 6rpx;
 }
 
-.stats-dark .weight-metric-label {
+.stats-dark .body-metric-label {
 	color: #8e8e93;
 }
 
-.weight-metric-value {
+.body-metric-value {
 	display: block;
 	font-size: 28rpx;
 	font-weight: 700;
 	color: #1a1a1a;
 }
 
-.stats-dark .weight-metric-value {
+.stats-dark .body-metric-value {
 	color: #e5e5e7;
 }
 
-.weight-chart-wrap {
+.body-trend {
+	padding-top: 16rpx;
+	border-top: 1rpx solid #eee;
+}
+
+.stats-dark .body-trend {
+	border-top-color: #38383a;
+}
+
+.body-trend-chips {
+	display: flex;
+	flex-wrap: wrap;
+	margin-bottom: 16rpx;
+}
+
+.body-trend-chip {
+	padding: 8rpx 24rpx;
+	border-radius: 999rpx;
+	font-size: 22rpx;
+	color: #666;
+	background: #fff;
+	border: 1rpx solid #eee;
+	margin: 0 12rpx 8rpx 0;
+}
+
+.stats-dark .body-trend-chip {
+	color: #aeaeb2;
+	background: #3a3a3c;
+	border-color: #3a3a3c;
+}
+
+.body-trend-chip--active {
+	color: #fff !important;
+	background: var(--theme-primary) !important;
+	border-color: var(--theme-primary) !important;
+}
+
+.body-chart-wrap {
 	display: flex;
 	flex-direction: column;
 	align-items: center;

@@ -46,6 +46,38 @@
 			</view>
 		</view>
 
+		<!-- ====== 身体档案 ====== -->
+		<view class="section-title">身体档案</view>
+		<view class="card body-card" @tap="goBodyPage">
+			<view v-if="latestBody" class="body-summary">
+				<view class="body-metrics">
+					<view class="body-metric">
+						<text class="body-metric-value">{{ formatBodyNumber(latestBody.weight_kg, "kg") }}</text>
+						<text class="body-metric-label">体重</text>
+					</view>
+					<view class="body-metric">
+						<text class="body-metric-value">{{ formatBodyNumber(latestBody.body_fat_pct, "%") }}</text>
+						<text class="body-metric-label">体脂率</text>
+					</view>
+					<view class="body-metric">
+						<text class="body-metric-value">{{ formatBodyNumber(latestBody.bmi, "") }}</text>
+						<text class="body-metric-label">BMI</text>
+					</view>
+				</view>
+				<view class="body-foot">
+					<text class="body-date">最近记录 {{ latestBody.date }}</text>
+					<text class="body-action">查看历史 ›</text>
+				</view>
+			</view>
+			<view v-else class="body-empty">
+				<view class="body-empty-main">
+					<text class="body-empty-title">还没有身体记录</text>
+					<text class="body-empty-desc">记录体重、体脂率、腰围等数据，用于趋势分析</text>
+				</view>
+				<text class="body-action">去记录 ›</text>
+			</view>
+		</view>
+
 		<!-- ====== 人物颜色（仅本机生效） ====== -->
 		<view v-if="colorPersons.length" class="section-title">人物颜色</view>
 		<view v-if="colorPersons.length" class="card color-card">
@@ -176,6 +208,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from "vue";
+import { onShow } from "@dcloudio/uni-app";
 import { getUser, logout, updateUserFields } from "@/store/auth.js";
 import { getTheme } from "@/store/theme.js";
 import { resolveProfileThemeClass } from "@/store/profile-theme.js";
@@ -192,6 +225,7 @@ import {
 	unbindBinding,
 } from "@/api/binding.js";
 import { updateProfile } from "@/api/auth.js";
+import { getLatestBodyMetric } from "@/api/body-metrics.js";
 import AppIcon from "@/components/app-icon/index.vue";
 
 const isDark = ref(getTheme() === "dark");
@@ -350,6 +384,29 @@ async function loadBindings() {
 }
 
 onMounted(loadBindings);
+
+/* ---- 身体档案 ---- */
+const latestBody = ref(null);
+
+async function loadLatestBody() {
+	try {
+		latestBody.value = await getLatestBodyMetric();
+	} catch (_) {
+		latestBody.value = null;
+	}
+}
+
+function formatBodyNumber(value, unit) {
+	if (typeof value !== "number" || Number.isNaN(value)) return "—";
+	return `${Number(value.toFixed(1))}${unit}`;
+}
+
+function goBodyPage() {
+	uni.navigateTo({ url: "/pages/body/index" });
+}
+
+// onShow 覆盖首次进入与从身体记录页返回的场景
+onShow(loadLatestBody);
 
 /* ---- 操作 ---- */
 async function handleApply() {
@@ -809,6 +866,119 @@ function goBack() {
 
 .user-dark .profile-divider {
 	background: #48484a;
+}
+
+/* ---- 身体档案 ---- */
+.body-card {
+	flex-direction: column;
+	align-items: stretch;
+	padding: 26rpx 28rpx;
+}
+
+.body-summary {
+	width: 100%;
+}
+
+.body-metrics {
+	display: flex;
+	justify-content: space-between;
+}
+
+.body-metric {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+.body-metric-value {
+	font-size: 38rpx;
+	font-weight: 700;
+	color: var(--theme-primary-strong);
+	line-height: 1.2;
+}
+
+.user-dark .body-metric-value {
+	color: var(--theme-primary);
+}
+
+.body-metric-label {
+	font-size: 22rpx;
+	color: #8a8f99;
+	margin-top: 8rpx;
+}
+
+.user-dark .body-metric-label {
+	color: #8e8e93;
+}
+
+.body-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 20rpx;
+	padding-top: 18rpx;
+	border-top: 1rpx solid #edf0f5;
+}
+
+.user-dark .body-foot {
+	border-top-color: #48484a;
+}
+
+.body-date {
+	font-size: 22rpx;
+	color: #8a8f99;
+}
+
+.user-dark .body-date {
+	color: #8e8e93;
+}
+
+.body-action {
+	font-size: 24rpx;
+	font-weight: 600;
+	color: var(--theme-primary-strong);
+	flex-shrink: 0;
+	margin-left: 16rpx;
+}
+
+.user-dark .body-action {
+	color: var(--theme-primary);
+}
+
+.body-empty {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+}
+
+.body-empty-main {
+	flex: 1;
+	min-width: 0;
+}
+
+.body-empty-title {
+	font-size: 28rpx;
+	font-weight: 600;
+	color: #1a1a1a;
+	display: block;
+}
+
+.user-dark .body-empty-title {
+	color: #e5e5e7;
+}
+
+.body-empty-desc {
+	margin-top: 10rpx;
+	font-size: 22rpx;
+	color: #8a8f99;
+	display: block;
+	line-height: 1.5;
+}
+
+.user-dark .body-empty-desc {
+	color: #8e8e93;
 }
 
 /* ---- 人物颜色 ---- */

@@ -28,6 +28,13 @@
 			}
 		},
 		{
+			"path": "pages/body/index",
+			"style": {
+				"navigationBarTitleText": "身体数据",
+				"navigationStyle": "custom"
+			}
+		},
+		{
 			"path": "pages/weekly-meal/index",
 			"style": {
 				"navigationBarTitleText": "本周餐计划",
