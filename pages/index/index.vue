@@ -4,9 +4,6 @@
 		<view class="top-bar" :style="navBarStyle">
 			<view class="top-left">
 				<text class="top-year">{{ currentYear }}</text>
-				<view class="top-theme" @tap="toggleTheme">
-					<app-icon :name="isDark ? 'moon' : 'sun'" :size="36" :color="isDark ? '#f1c40f' : '#f39c12'" />
-				</view>
 			</view>
 			<view class="top-right">
 				<view class="top-btn" @tap="goToMeal">
@@ -107,7 +104,7 @@ import {
 	normalizePersonId,
 	toPersonPayload,
 } from "@/store/persons.js";
-import { getTheme, setTheme } from "@/store/theme.js";
+import { getTheme } from "@/store/theme.js";
 import { createDiary } from "@/api/diary.js";
 import { getSpeechRecognitionManager, parseDiaryByText } from "@/api/ai.js";
 import { getUser } from "@/store/auth.js";
@@ -126,10 +123,7 @@ const weekdays = ["一", "二", "三", "四", "五", "六", "日"];
 const isDark = ref(getTheme() === "dark");
 const pageThemeClass = ref(getCurrentProfileThemeClass());
 
-function toggleTheme() {
-	isDark.value = !isDark.value;
-	setTheme(isDark.value ? "dark" : "light");
-}
+/* 深浅色切换已移到「我的」页（偏好 → 深色模式），首页只负责读取并应用主题 */
 
 /* ---- 动态人物列表（当前用户 + 绑定用户的 identity_tag） ---- */
 const persons = ref(PERSONS); // 兜底：加载前用硬编码列表
@@ -589,11 +583,6 @@ watch([currentYear, currentMonth, persons], buildGrid, { immediate: true });
 .top-left {
 	display: flex;
 	align-items: center;
-}
-
-.top-left .top-theme {
-	margin-left: 10rpx;
-	padding: 8rpx;
 }
 
 .top-year {

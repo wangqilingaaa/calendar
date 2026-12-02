@@ -13,8 +13,8 @@ onLaunch(() => {
 </script>
 
 <style lang="scss">
-/* Remix Icon 图标库 */
-@import '@/static/fonts/remixicon.css';
+/* Lucide 图标库（子集 + Base64 内联，兼容小程序） */
+@import '@/static/fonts/lucide.css';
 
 /* ====== 全局 CSS 变量（中性主题默认值） ====== */
 page {
