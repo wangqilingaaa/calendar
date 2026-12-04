@@ -1,98 +1,144 @@
 <template>
 	<view class="meal-week" :class="[pageThemeClass, { 'theme-dark': isDark }]">
-		<!-- 顶部栏 -->
-		<view class="top-bar" :style="navBarStyle">
-			<text class="top-back" @tap="goBack">‹</text>
-			<text class="top-title">本周餐计划</text>
-		</view>
+		<!-- ====== 顶部栏 ====== -->
+		<page-header title="本周餐计划" right-icon="eat" :right-badge="unpurchasedCount" @back="goBack"
+			@right-tap="openMaterials" />
 
-		<!-- 周范围 + 切换 -->
-		<view class="week-nav">
-			<text class="nav-arrow" @tap="prevWeek">‹</text>
-			<text class="nav-range">{{ rangeText }}</text>
-			<text class="nav-arrow" @tap="nextWeek">›</text>
-		</view>
-
-		<!-- 加载中提示 -->
-		<view v-if="loading" class="loading-tip">加载中…</view>
-
-		<!-- 本周原材料清单（显示在周日期下方） -->
-		<view class="materials-bar">
-			<view class="materials-head">
-				<text class="materials-title">原材料</text>
-				<text class="materials-count" v-if="materials.length">已购 {{ purchasedCount }}/{{ materials.length }}</text>
+		<!-- ====== 周切换 + 7 天周条 ====== -->
+		<view class="weekbar">
+			<view class="weekbar-head">
+				<text class="week-arrow" @tap="prevWeek">‹</text>
+				<text class="week-range">{{ rangeText }}</text>
+				<text class="week-arrow" @tap="nextWeek">›</text>
 			</view>
-			<view class="materials-list" v-if="materials.length">
-				<view v-for="(mt, i) in materials" :key="mt.id || i" class="material-chip"
-					:class="{ 'material-chip--done': mt.purchased }" @tap="toggleMaterial(i)">
-					<view class="material-check" :class="{ 'material-check--done': mt.purchased }">
-						<text v-if="mt.purchased" class="material-tick">✓</text>
+			<view class="week-strip">
+				<view v-for="(wd, di) in weekDays" :key="di" class="day-pill"
+					:class="{ 'day-pill--today': wd.isToday, 'day-pill--selected': di === selectedDay }"
+					@tap="selectDay(di)">
+					<text class="pill-wd">{{ wd.shortLabel }}</text>
+					<text class="pill-num">{{ wd.dayNum }}</text>
+					<view class="pill-dots">
+						<view v-for="(dot, mi) in wd.dots" :key="mi" class="pill-dot"
+							:class="{ 'pill-dot--on': dot === 'on', 'pill-dot--done': dot === 'done' }"></view>
 					</view>
-					<text class="material-text">{{ mt.name }}</text>
-					<text class="material-del" @tap.stop="removeMaterial(i)">×</text>
 				</view>
 			</view>
-			<view class="materials-add">
-				<input class="material-input" v-model="materialInput" placeholder="添加食材，如 鸡蛋" confirm-type="done"
-					@confirm="addMaterial" />
-				<text class="material-add-btn" @tap="addMaterial">+</text>
-			</view>
 		</view>
 
-		<!-- 按天分组：每天一张卡片，卡内 4 个餐次，每餐独占整行可铺开多道菜 -->
-		<scroll-view class="day-list" scroll-y>
-			<!-- 内层容器承载 padding：scroll-view 直接加 padding 会导致内容宽度溢出 / 底部滚不到 -->
+		<view v-if="loading" class="loading-tip">加载中…</view>
+
+		<!-- ====== 按天列表：今天用渐变大卡，其余压成紧凑卡 ====== -->
+		<scroll-view class="day-list" scroll-y :scroll-into-view="scrollTarget"
+			:scroll-with-animation="scrollAnimated">
 			<view class="day-list-inner">
-				<view v-for="(wd, di) in weekDays" :key="di" class="day-card" :class="{ 'day-card--today': wd.isToday }">
-					<view class="day-head">
-						<view class="day-head-left">
-							<text class="day-name" :class="{ 'day-name--today': wd.isToday }">{{ wd.label }}</text>
-							<text class="day-date">{{ wd.dateText }}</text>
+				<view v-for="(wd, di) in weekDays" :key="di" :id="'day-' + di">
+
+					<!-- 今日大卡 -->
+					<view v-if="wd.isToday" class="today-card">
+						<view class="today-head">
+							<view class="today-head-left">
+								<text class="today-kicker">TODAY · 今天</text>
+								<text class="today-title">{{ wd.label }} {{ wd.dateText }}</text>
+							</view>
+							<view class="ring" :style="ringStyle(wd)">
+								<text class="ring-text">{{ wd.done }}/{{ wd.total }}</text>
+							</view>
 						</view>
-						<view class="day-progress" v-if="wd.total">
-							已吃 {{ wd.done }}/{{ wd.total }}
+
+						<view v-for="meal in meals" :key="meal.id" class="meal-row" :class="'m-' + meal.id"
+							@tap="openModal(di, meal.id)">
+							<view class="meal-key">
+								<view class="meal-ico">
+									<app-icon :name="meal.icon" :size="32" :color="meal.color" />
+								</view>
+								<text class="meal-name">{{ meal.name }}</text>
+							</view>
+							<view class="dishes">
+								<template v-if="plan[di][meal.id].length">
+									<view v-for="(dish, i) in plan[di][meal.id]" :key="i" class="dish"
+										:class="{ 'dish--done': dish.done }"
+										@tap.stop="toggleDish(di, meal.id, i)">
+										<view class="dish-check" :class="{ 'dish-check--done': dish.done }">
+											<app-icon v-if="dish.done" name="check" :size="18" color="#fff" />
+										</view>
+										<text class="dish-text">{{ dish.name }}</text>
+									</view>
+									<text class="dish-add">+ 添加</text>
+								</template>
+								<text v-else class="dish-empty">还没安排，点这里添加</text>
+							</view>
 						</view>
 					</view>
 
-					<view v-for="meal in meals" :key="meal.id" class="meal-block" @tap="openModal(di, meal.id)">
-						<view class="meal-label">
-							<view class="meal-dot" :style="{ background: meal.color }"></view>
-							<text class="meal-name">{{ meal.name }}</text>
+					<!-- 其他日：紧凑卡，只列出有菜的餐次 -->
+					<view v-else class="day-card">
+						<view class="day-card-head">
+							<view class="day-card-left">
+								<text class="day-card-name">{{ wd.label }}</text>
+								<text class="day-card-date">{{ wd.dateText }}</text>
+							</view>
+							<text class="day-card-progress" v-if="wd.total">已吃 {{ wd.done }}/{{ wd.total }}</text>
 						</view>
-						<view class="dish-wrap">
-							<template v-if="plan[di][meal.id].length">
-								<view v-for="(dish, i) in plan[di][meal.id]" :key="i" class="dish-chip"
-									:class="{ 'dish-chip--done': dish.done }" @tap.stop="toggleDish(di, meal.id, i)">
-									<view class="dish-check" :class="{
-										'dish-check--done': dish.done,
-									}">
-										<text v-if="dish.done" class="dish-tick">✓</text>
+
+						<view v-if="wd.filledMeals.length" class="mini-meals">
+							<view v-for="meal in wd.filledMeals" :key="meal.id" class="mini-row"
+								@tap="openModal(di, meal.id)">
+								<view class="mini-dot" :style="{ background: meal.color }"></view>
+								<text class="mini-name">{{ meal.name }}</text>
+								<view class="mini-dishes">
+									<view v-for="(dish, i) in plan[di][meal.id]" :key="i" class="mini-dish"
+										:class="{ 'mini-dish--done': dish.done }"
+										@tap.stop="toggleDish(di, meal.id, i)">
+										{{ dish.name }}
 									</view>
-									<text class="dish-text">{{
-										dish.name
-									}}</text>
 								</view>
-							</template>
-							<text v-else class="dish-empty">+ 添加</text>
+							</view>
+						</view>
+						<view v-else class="mini-empty-row">
+							<view class="mini-dot mini-dot--muted"></view>
+							<text class="mini-name">全天</text>
+							<text class="mini-empty">还没安排</text>
+						</view>
+
+						<view class="day-card-foot" @tap="pickMeal(di)">
+							<text class="foot-plus">+</text>
+							<text class="foot-text">添加菜品</text>
 						</view>
 					</view>
+
 				</view>
 			</view>
 		</scroll-view>
 
-		<!-- 底部进度栏 -->
-		<view class="bottom-bar safe-area-bottom">
-			<view class="progress">
-				<text class="progress-num">{{ doneCount }}</text>
-				<text class="progress-total">/ {{ totalCount }} 已打卡</text>
+		<!-- ====== 底部悬浮操作条 ====== -->
+		<view class="bottom-wrap">
+			<view class="bottom-bar">
+				<view class="progress">
+					<text class="progress-num">{{ doneCount }}</text>
+					<text class="progress-total">/ {{ totalCount }} 道已打卡</text>
+				</view>
+				<view class="bar-btns">
+					<view class="btn-ghost" @tap="openMaterials">
+						<app-icon name="check" :size="30" :color="isDark ? '#b3a8f0' : '#8479d2'" />
+						<text class="btn-ghost-text">采购</text>
+					</view>
+					<view class="btn-primary" @tap="copyLastWeek">
+						<app-icon name="meal" :size="30" color="#fff" />
+						<text class="btn-primary-text">复制上周</text>
+					</view>
+				</view>
 			</view>
-			<view class="copy-btn" @tap="copyLastWeek">复制上周计划</view>
 		</view>
 
-		<!-- 菜单管理弹窗（与 date-detail-modal 风格统一） -->
+		<!-- ====== 菜单管理弹窗 ====== -->
 		<meal-detail-modal :visible="modal.open" :weekday-label="modalWeekday" :date-text="modalDate"
 			:meal-name="modalMealName" :dishes="currentDishes" @close="closeModal" @toggle="onToggle" @remove="onRemove"
 			@add="onAdd" @clear="onClear" />
+
+		<!-- ====== 采购清单抽屉 ====== -->
+		<materials-sheet :visible="materialsOpen" :range-text="rangeText" :materials="materials"
+			:purchased-count="purchasedCount" @close="closeMaterials" @toggle="toggleMaterial"
+			@remove="removeMaterial" @add="addMaterial" @clear-purchased="clearPurchased" />
 	</view>
 </template>
 
@@ -112,14 +158,18 @@ import {
 	updateMealPlanMaterial,
 	deleteMealPlanMaterial,
 } from "@/api/meal-plan.js";
+import AppIcon from "@/components/app-icon/index.vue";
+import PageHeader from "@/components/page-header/index.vue";
 import MealDetailModal from "@/components/meal-detail-modal/index.vue";
+import MaterialsSheet from "@/components/materials-sheet/index.vue";
 
 const WEEKDAY_LABELS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+const WEEKDAY_SHORT = ["一", "二", "三", "四", "五", "六", "日"];
 const MEALS = [
-	{ id: "breakfast", name: "早餐", color: "#2196F3" },
-	{ id: "lunch", name: "午餐", color: "#FF9800" },
-	{ id: "dinner", name: "晚餐", color: "#5856D6" },
-	{ id: "snack", name: "加餐", color: "#4CAF50" },
+	{ id: "breakfast", name: "早餐", icon: "breakfast", color: "#f5a623" },
+	{ id: "lunch", name: "午餐", icon: "lunch", color: "#ff7a45" },
+	{ id: "dinner", name: "晚餐", icon: "dinner", color: "#7c6ce0" },
+	{ id: "snack", name: "加餐", icon: "snack", color: "#34c38f" },
 ];
 
 function emptyPlan() {
@@ -131,6 +181,12 @@ function emptyPlan() {
 		});
 	}
 	return p;
+}
+
+// 今天是本周第几天（周一 = 0，周日 = 6）
+function todayIndex() {
+	const dow = new Date().getDay();
+	return dow === 0 ? 6 : dow - 1;
 }
 
 // 偏移 offset 周的周一（0 = 本周）
@@ -178,7 +234,14 @@ const loading = ref(false);
 const modal = reactive({ open: false, dayIndex: 0, mealId: "" });
 // 本周原材料清单（随周计划一起从服务端加载）
 const materials = reactive([]);
-const materialInput = ref("");
+// 采购清单抽屉开关
+const materialsOpen = ref(false);
+// 周条当前选中的天（默认今天；非本周时为 0）
+const selectedDay = ref(todayIndex());
+// scroll-view 滚动目标（进入页面定位今天 / 周条点选某天时跳转）
+const scrollTarget = ref("");
+// scroll-into-view 是否带动画：初始定位不要动画（避免一进页面看到滚动过程）
+const scrollAnimated = ref(false);
 
 // 周菜单页从其他页面切回时，同步刷新性别主题与明暗模式。
 onShow(() => {
@@ -186,53 +249,18 @@ onShow(() => {
 	pageThemeClass.value = getCurrentProfileThemeClass();
 });
 
-/* 状态栏 / 胶囊按钮适配（与首页一致） */
-const navBarStyle = computed(() => {
-	const sys = uni.getSystemInfoSync();
-	const statusBarHeight = sys.statusBarHeight || 0;
-	try {
-		// #ifdef MP-WEIXIN
-		const menu = uni.getMenuButtonBoundingClientRect();
-		if (menu && menu.bottom) {
-			const navHeight = menu.bottom + 8;
-			const padRight = sys.windowWidth - menu.left + 12;
-			return {
-				paddingTop: statusBarHeight + "px",
-				height: navHeight - statusBarHeight + "px",
-				lineHeight: menu.height + "px",
-				paddingLeft: "20px",
-				paddingRight: padRight + "px",
-			};
-		}
-		// #endif
-		return {
-			paddingTop: statusBarHeight + "px",
-			height: "44px",
-			lineHeight: "44px",
-			paddingLeft: "20px",
-			paddingRight: "20px",
-		};
-	} catch (e) {
-		return {
-			paddingTop: statusBarHeight + "px",
-			height: "44px",
-			lineHeight: "44px",
-			paddingLeft: "20px",
-			paddingRight: "20px",
-		};
-	}
-});
+/* 状态栏 / 胶囊适配已统一由 components/page-header 承担 */
 
 const rangeText = computed(() => {
 	const monday = mondayOf(weekOffset.value);
 	const sunday = new Date(monday);
 	sunday.setDate(monday.getDate() + 6);
 	const formatRangeDate = (date) =>
-		`${date.getMonth() + 1}/${date.getDate()}`;
+		`${date.getMonth() + 1}月${date.getDate()}日`;
 	return `${formatRangeDate(monday)} – ${formatRangeDate(sunday)}`;
 });
 
-// 每天：标签 + 日期 + 是否今天 + 当天打卡汇总
+// 每天：标签 + 日期 + 是否今天 + 当天打卡汇总 + 周条小点 + 有菜的餐次
 const weekDays = computed(() => {
 	const monday = mondayOf(weekOffset.value);
 	const todayKey = new Date().toDateString();
@@ -243,20 +271,37 @@ const weekDays = computed(() => {
 		date.setDate(monday.getDate() + i);
 		let done = 0;
 		let total = 0;
+		const dots = [];
+		const filledMeals = [];
 
 		MEALS.forEach((meal) => {
-			plan[i][meal.id].forEach((dish) => {
+			const dishes = plan[i][meal.id];
+			const count = dishes.length;
+			let mealDone = 0;
+			dishes.forEach((dish) => {
 				total++;
-				if (dish.done) done++;
+				if (dish.done) {
+					done++;
+					mealDone++;
+				}
 			});
+			// 小点：有菜 = 主题色，全部吃完 = 绿色，无菜 = 灰
+			if (!count) dots.push("");
+			else if (mealDone === count) dots.push("done");
+			else dots.push("on");
+			if (count) filledMeals.push(meal);
 		});
 
 		list.push({
 			label: WEEKDAY_LABELS[i],
+			shortLabel: WEEKDAY_SHORT[i],
+			dayNum: date.getDate(),
 			dateText: `${date.getMonth() + 1}/${date.getDate()}`,
 			isToday: date.toDateString() === todayKey,
 			done,
 			total,
+			dots,
+			filledMeals,
 		});
 	}
 
@@ -292,6 +337,17 @@ const purchasedCount = computed(() => {
 	});
 	return count;
 });
+
+// 顶部采购按钮角标：还没买的样数
+const unpurchasedCount = computed(() => materials.length - purchasedCount.value);
+
+// 今日完成度环（conic-gradient 不支持时退化为半透明白圆）
+function ringStyle(wd) {
+	const percent = wd.total ? Math.round((wd.done / wd.total) * 100) : 0;
+	return {
+		background: `conic-gradient(#fff 0 ${percent}%, rgba(255,255,255,0.28) 0 100%)`,
+	};
+}
 
 // 弹窗数据：取当前打开的某天某餐的菜品数组（响应式引用）
 const currentDishes = computed(() =>
@@ -353,8 +409,31 @@ async function loadWeek(offset) {
 		// 加载失败：清掉旧周主键，避免后续添加落错周（错误已由请求层 toast）
 		if (weekOffset.value === offset) planId.value = 0;
 	} finally {
-		if (weekOffset.value === offset) loading.value = false;
+		if (weekOffset.value === offset) {
+			loading.value = false;
+			// 数据到位后卡片高度才稳定，此时再定位：本周滚到今天，其他周回到顶部
+			const dayIndex = offset === 0 ? todayIndex() : 0;
+			selectedDay.value = dayIndex;
+			scrollToDay(dayIndex, false);
+		}
 	}
+}
+
+// 滚动到指定天：animate=false 用于进入页面/切周的初始定位（瞬间到位），
+// animate=true 用于周条点选（带过渡）。scroll-into-view 需要目标元素已渲染，
+// 所以先清空再在下一个 tick 赋值，保证连续跳同一张卡也能重新触发。
+function scrollToDay(dayIndex, animate) {
+	scrollAnimated.value = !!animate;
+	scrollTarget.value = "";
+	setTimeout(() => {
+		scrollTarget.value = "day-" + dayIndex;
+		// 定位完成后恢复动画开关，供后续周条点选使用
+		if (!animate) {
+			setTimeout(() => {
+				scrollAnimated.value = true;
+			}, 300);
+		}
+	}, 60);
 }
 
 // 切换周：拉取目标周数据（同时关闭弹窗，避免弹窗静默切到新周内容）
@@ -393,6 +472,23 @@ function openModal(dayIndex, mealId) {
 
 function closeModal() {
 	modal.open = false;
+}
+
+// 紧凑卡「添加菜品」：先选餐次再开弹窗
+function pickMeal(dayIndex) {
+	uni.showActionSheet({
+		itemList: meals.map((meal) => meal.name),
+		success: (res) => {
+			const meal = meals[res.tapIndex];
+			if (meal) openModal(dayIndex, meal.id);
+		},
+	});
+}
+
+// 周条点选某天：选中并滚动到对应卡片
+function selectDay(dayIndex) {
+	selectedDay.value = dayIndex;
+	scrollToDay(dayIndex, true);
 }
 
 // 弹窗内操作回传（同步到服务端，成功后更新本地 plan）
@@ -507,7 +603,15 @@ async function onClear() {
 	}
 }
 
-// ===== 本周原材料（显示在周日期下方） =====
+// ===== 本周原材料（收纳在底部抽屉） =====
+
+function openMaterials() {
+	materialsOpen.value = true;
+}
+
+function closeMaterials() {
+	materialsOpen.value = false;
+}
 
 // 勾选购买：乐观更新，失败回滚（_busy 互斥防并发 PUT 乱序）
 function toggleMaterial(index) {
@@ -527,20 +631,19 @@ function toggleMaterial(index) {
 	);
 }
 
-async function addMaterial() {
-	const name = materialInput.value.trim();
-	if (!name || loading.value) return;
+async function addMaterial(name) {
+	const trimmed = (name || "").trim();
+	if (!trimmed || loading.value) return;
 	const targetOffset = weekOffset.value;
 	const target = formatDate(mondayOf(targetOffset));
 	const id = await ensurePlanId(target);
 	if (!id || weekOffset.value !== targetOffset) return;
 
 	try {
-		const item = await addMealPlanMaterial(id, { name });
+		const item = await addMealPlanMaterial(id, { name: trimmed });
 		// 请求期间切了周：材料已写入服务端旧周，仅不更新当前 UI
 		if (weekOffset.value !== targetOffset) return;
 		materials.push(toMaterial(item));
-		materialInput.value = "";
 	} catch (e) {
 		/* 错误已由请求层 toast */
 	}
@@ -557,6 +660,41 @@ function removeMaterial(index) {
 			(item) => item.id === material.id,
 		);
 		if (foundIndex >= 0) materials.splice(foundIndex, 1);
+	});
+}
+
+// 清空已购：逐个删除已勾选的食材（部分失败时仅移除已确认删除的项）
+function clearPurchased() {
+	const targets = materials.filter((item) => item.purchased && item.id);
+	if (!targets.length) return;
+
+	uni.showModal({
+		title: "清空已购",
+		content: `将移除 ${targets.length} 样已购食材，是否继续？`,
+		success: (res) => {
+			if (!res.confirm) return;
+			const targetOffset = weekOffset.value;
+			Promise.all(
+				targets.map((item) =>
+					deleteMealPlanMaterial(item.id).then(
+						() => ({ id: item.id, ok: true }),
+						() => ({ id: item.id, ok: false }),
+					),
+				),
+			).then((results) => {
+				if (weekOffset.value !== targetOffset) return;
+				const failed = new Set();
+				results.forEach((result) => {
+					if (!result.ok) failed.add(result.id);
+				});
+				for (let i = materials.length - 1; i >= 0; i--) {
+					const id = materials[i].id;
+					if (materials[i].purchased && id && !failed.has(id)) {
+						materials.splice(i, 1);
+					}
+				}
+			});
+		},
 	});
 }
 
@@ -602,482 +740,629 @@ function goBack() {
 	uni.navigateBack();
 }
 
-// 进入页面加载本周计划
+// 进入页面加载本周计划（加载完成后自动定位到今天）
 loadWeek(0);
 </script>
 
 <style lang="scss" scoped>
 .meal-week {
+	/* 页面内局部色板：浅色默认值，深色由 .theme-dark 覆盖 */
+	--card: #ffffff;
+	--text-1: #1a1a1a;
+	--text-2: #6b6b76;
+	--text-3: #a0a0ab;
+	--line: #efecf6;
+	--chip: #faf9fd;
+	--chip-line: #ece8f7;
+	--dash: #e0dcef;
+	--ok: #1d9e75;
+	--ok-soft: #eefaf5;
+	--dot: #e2dff0;
+	--strip: rgba(255, 255, 255, 0.72);
+	/* 悬浮条会盖在卡片上，小程序不支持 backdrop-filter 毛玻璃，
+	 * 只能靠提高不透明度避免底下的字透出来糊成一片 */
+	--bar: rgba(255, 255, 255, 0.96);
+	/* 次要按钮用透明底 + 描边，不铺灰块，保持页面通透 */
+	--ghost: transparent;
+	--ghost-line: rgba(147, 137, 222, 0.34);
+	--ghost-text: #8479d2;
+	--card-shadow: 0 16rpx 48rpx rgba(147, 137, 222, 0.1);
+	--soft-shadow: 0 4rpx 20rpx rgba(147, 137, 222, 0.08);
+
 	background: linear-gradient(180deg,
 			var(--theme-page-top) 0%,
-			var(--theme-page-mid) 220rpx,
+			var(--theme-page-mid) 360rpx,
 			var(--theme-page-bottom) 100%);
 	height: 100vh;
 	box-sizing: border-box;
+	/* 底部操作条绝对定位的参照容器 */
+	position: relative;
 	display: flex;
 	flex-direction: column;
 }
 
 .meal-week.theme-dark {
+	--card: #2a2733;
+	--text-1: #ececf1;
+	--text-2: #a9a6b8;
+	--text-3: #77748a;
+	--line: #38343f;
+	--chip: #33303c;
+	--chip-line: #3e3a48;
+	--dash: #44404e;
+	--ok-soft: rgba(29, 158, 117, 0.18);
+	--dot: #3d3947;
+	--strip: rgba(42, 39, 51, 0.82);
+	--bar: rgba(38, 35, 46, 0.95);
+	--ghost: transparent;
+	--ghost-line: rgba(179, 168, 240, 0.38);
+	--ghost-text: #b3a8f0;
+	--card-shadow: 0 16rpx 48rpx rgba(0, 0, 0, 0.32);
+	--soft-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.24);
+
 	background: linear-gradient(180deg,
 			var(--theme-page-top-dark) 0%,
-			var(--theme-page-mid-dark) 220rpx,
+			var(--theme-page-mid-dark) 360rpx,
 			var(--theme-page-bottom-dark) 100%);
 }
 
-/* 顶部栏 */
-.top-bar {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	position: relative;
+/* ====== 顶部栏 ====== */
+/* 页面头部已统一由 components/page-header 承担 */
+
+/* ====== 周条 ====== */
+.weekbar {
+	padding: 12rpx 32rpx 24rpx;
+	flex-shrink: 0;
 }
 
-.top-back {
-	font-size: 52rpx;
-	font-weight: 200;
-	color: #1a1a1a;
-	width: 60rpx;
-}
-
-.theme-dark .top-back {
-	color: #e5e5e7;
-}
-
-.top-title {
-	position: absolute;
-	left: 50%;
-	transform: translateX(-50%);
-	font-size: 34rpx;
-	font-weight: 700;
-	color: #1a1a1a;
-	pointer-events: none;
-}
-
-.theme-dark .top-title {
-	color: #e5e5e7;
-}
-
-/* 周切换 */
-.week-nav {
+.weekbar-head {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	padding: 10rpx 0 16rpx;
+	margin-bottom: 18rpx;
+}
+
+.week-arrow {
+	font-size: 44rpx;
+	font-weight: 200;
+	color: var(--text-3);
+	padding: 0 28rpx;
+	line-height: 1;
+}
+
+.week-range {
+	font-size: 26rpx;
+	font-weight: 600;
+	color: var(--text-2);
+}
+
+.week-strip {
+	display: flex;
+	justify-content: space-between;
+	background: var(--strip);
+	border-radius: 36rpx;
+	padding: 20rpx 16rpx;
+	box-shadow: var(--soft-shadow);
+}
+
+.day-pill {
+	width: 80rpx;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+.pill-wd {
+	font-size: 22rpx;
+	color: var(--text-3);
+	font-weight: 500;
+}
+
+.pill-num {
+	width: 64rpx;
+	height: 64rpx;
+	border-radius: 22rpx;
+	margin-top: 10rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 28rpx;
+	font-weight: 600;
+	color: var(--text-1);
+}
+
+.pill-dots {
+	display: flex;
+	margin-top: 10rpx;
+}
+
+.pill-dot {
+	width: 8rpx;
+	height: 8rpx;
+	border-radius: 50%;
+	background: var(--dot);
+	margin: 0 2rpx;
+}
+
+.pill-dot--on {
+	background: var(--theme-primary);
+}
+
+.pill-dot--done {
+	background: var(--ok);
+}
+
+.day-pill--today .pill-num {
+	background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary));
+	color: #fff;
+	box-shadow: 0 8rpx 20rpx var(--theme-ring);
+}
+
+.day-pill--today .pill-wd {
+	color: var(--theme-primary-strong);
+	font-weight: 700;
+}
+
+.day-pill--selected .pill-num {
+	box-shadow: 0 0 0 4rpx var(--card), 0 0 0 8rpx var(--theme-primary);
 }
 
 .loading-tip {
 	text-align: center;
 	font-size: 24rpx;
-	color: #999;
-	padding: 20rpx 0;
-}
-
-.theme-dark .loading-tip {
-	color: #8e8e93;
-}
-
-/* 本周原材料清单 */
-.materials-bar {
-	margin: 0 24rpx 20rpx;
-	padding: 22rpx 26rpx;
-	background: #f8f8f8;
-	border-radius: 20rpx;
-}
-
-.theme-dark .materials-bar {
-	background: #2c2c2e;
-}
-
-.materials-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	margin-bottom: 16rpx;
-}
-
-.materials-title {
-	font-size: 28rpx;
-	font-weight: 700;
-	color: #1a1a1a;
-}
-
-.theme-dark .materials-title {
-	color: #e5e5e7;
-}
-
-.materials-count {
-	font-size: 22rpx;
-	color: #1d9e75;
-	font-weight: 600;
-}
-
-.materials-list {
-	display: flex;
-	flex-wrap: wrap;
-	max-height: 240rpx;
-	overflow-y: auto;
-}
-
-.material-chip {
-	display: inline-flex;
-	align-items: center;
-	background: #fff;
-	border-radius: 30rpx;
-	padding: 10rpx 18rpx;
-	margin: 0 12rpx 12rpx 0;
-}
-
-.theme-dark .material-chip {
-	background: #3a3a3c;
-}
-
-.material-check {
-	width: 30rpx;
-	height: 30rpx;
-	border-radius: 50%;
-	border: 2rpx solid #ccc;
+	color: var(--text-3);
+	padding: 16rpx 0;
 	flex-shrink: 0;
-	display: flex;
-	align-items: center;
-	justify-content: center;
 }
 
-.material-check--done {
-	background: #1d9e75;
-	border-color: #1d9e75;
-}
-
-.material-tick {
-	font-size: 20rpx;
-	color: #fff;
-	line-height: 1;
-}
-
-.material-text {
-	font-size: 26rpx;
-	color: #1a1a1a;
-	margin-left: 10rpx;
-}
-
-.theme-dark .material-text {
-	color: #e5e5e7;
-}
-
-.material-chip--done {
-	background: rgba(29, 158, 117, 0.12);
-}
-
-.material-chip--done .material-text {
-	color: #999;
-	text-decoration: line-through;
-}
-
-.material-del {
-	font-size: 30rpx;
-	color: #ccc;
-	margin-left: 12rpx;
-	padding: 0 4rpx;
-	font-weight: 300;
-}
-
-.theme-dark .material-del {
-	color: #636366;
-}
-
-.materials-add {
-	display: flex;
-	align-items: center;
-}
-
-.material-input {
-	flex: 1;
-	height: 64rpx;
-	border: 1px solid #eee;
-	border-radius: 32rpx;
-	padding: 0 24rpx;
-	font-size: 24rpx;
-	background: #fff;
-	color: #1a1a1a;
-}
-
-.theme-dark .material-input {
-	background: #3a3a3c;
-	border-color: #48484a;
-	color: #e5e5e7;
-}
-
-.material-add-btn {
-	flex-shrink: 0;
-	width: 64rpx;
-	height: 64rpx;
-	border-radius: 50%;
-	background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary));
-	color: #fff;
-	font-size: 36rpx;
-	font-weight: 300;
-	line-height: 64rpx;
-	text-align: center;
-	margin-left: 14rpx;
-	box-shadow: 0 10rpx 20rpx var(--theme-ring);
-}
-
-.theme-dark .material-add-btn {
-	background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary));
-	color: #fff;
-}
-
-.nav-arrow {
-	font-size: 48rpx;
-	font-weight: 200;
-	color: #999;
-	padding: 0 36rpx;
-	line-height: 1;
-}
-
-.theme-dark .nav-arrow {
-	color: #8e8e93;
-}
-
-.nav-range {
-	font-size: 30rpx;
-	font-weight: 600;
-	color: #1a1a1a;
-}
-
-.theme-dark .nav-range {
-	color: #e5e5e7;
-}
-
-/* 日期列表 */
+/* ====== 列表 ====== */
 .day-list {
 	flex: 1;
 	min-height: 0;
 }
 
 .day-list-inner {
-	padding: 0 24rpx 20rpx;
+	/* 底部留出悬浮操作条的高度（108rpx）+ 上下间距 + 安全区，
+	 * 否则最后一张日卡会被浮在上面的操作条挡住滚不出来。
+	 * 注意：简写里不能混 constant()/env()，不支持时整条 padding 会被丢弃 */
+	padding: 0 32rpx 180rpx;
+	padding-bottom: calc(180rpx + constant(safe-area-inset-bottom));
+	padding-bottom: calc(180rpx + env(safe-area-inset-bottom));
 }
 
-.day-card {
-	background: #f8f8f8;
-	border-radius: 20rpx;
-	margin-bottom: 20rpx;
+/* ====== 今日大卡 ====== */
+.today-card {
+	background: var(--card);
+	border-radius: 44rpx;
+	box-shadow: var(--card-shadow);
 	overflow: hidden;
+	margin-bottom: 28rpx;
 }
 
-.theme-dark .day-card {
-	background: #2c2c2e;
-}
-
-.day-card--today {
-	background: var(--theme-soft-bg);
-}
-
-.theme-dark .day-card--today {
-	background: var(--theme-soft-bg-dark);
-}
-
-.day-head {
+.today-head {
+	background: linear-gradient(135deg, var(--theme-primary) 0%, var(--theme-secondary) 100%);
+	padding: 32rpx 36rpx 28rpx;
+	color: #fff;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: 22rpx 26rpx 16rpx;
-	border-bottom: 1rpx solid #eee;
 }
 
-.theme-dark .day-head {
-	border-bottom-color: #38383a;
-}
-
-.day-head-left {
+.today-head-left {
 	display: flex;
-	align-items: baseline;
+	flex-direction: column;
 }
 
-.day-name {
-	font-size: 30rpx;
-	font-weight: 700;
-	color: #1a1a1a;
-}
-
-.theme-dark .day-name {
-	color: #e5e5e7;
-}
-
-.day-name--today {
-	color: var(--theme-primary-strong);
-}
-
-.day-date {
-	font-size: 24rpx;
-	color: #999;
-	margin-left: 12rpx;
-}
-
-.theme-dark .day-date {
-	color: #8e8e93;
-}
-
-.day-progress {
+.today-kicker {
 	font-size: 22rpx;
-	color: #1d9e75;
-	font-weight: 600;
+	opacity: 0.85;
+	letter-spacing: 2rpx;
 }
 
-/* 餐次区块 */
-.meal-block {
+.today-title {
+	font-size: 40rpx;
+	font-weight: 800;
+	margin-top: 6rpx;
+}
+
+.ring {
+	width: 92rpx;
+	height: 92rpx;
+	border-radius: 50%;
+	/* 不支持 conic-gradient 的基础库会退化为半透明白圆 */
+	background: rgba(255, 255, 255, 0.28);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+
+.ring-text {
+	width: 72rpx;
+	height: 72rpx;
+	border-radius: 50%;
+	background: #8f86dc;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 22rpx;
+	font-weight: 700;
+	color: #fff;
+}
+
+.theme-dark .ring-text {
+	background: #6f67c4;
+}
+
+/* ====== 餐次行（今日卡内） ====== */
+.meal-row {
 	display: flex;
 	align-items: flex-start;
-	padding: 18rpx 26rpx;
-	border-bottom: 1rpx solid #eee;
+	padding: 26rpx 32rpx;
+	border-bottom: 1rpx solid var(--line);
 }
 
-.meal-block:last-child {
+.meal-row:last-child {
 	border-bottom: none;
 }
 
-.theme-dark .meal-block {
-	border-bottom-color: #38383a;
+.meal-key {
+	flex: 0 0 108rpx;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
 }
 
-.meal-label {
-	width: 96rpx;
-	flex-shrink: 0;
+.meal-ico {
+	width: 60rpx;
+	height: 60rpx;
+	border-radius: 20rpx;
 	display: flex;
 	align-items: center;
-	padding-top: 6rpx;
-}
-
-.meal-dot {
-	width: 14rpx;
-	height: 14rpx;
-	border-radius: 50%;
-	margin-right: 10rpx;
-	flex-shrink: 0;
+	justify-content: center;
 }
 
 .meal-name {
-	font-size: 26rpx;
+	font-size: 22rpx;
 	font-weight: 600;
-	color: #1a1a1a;
+	color: var(--text-2);
+	margin-top: 8rpx;
 }
 
-.theme-dark .meal-name {
-	color: #e5e5e7;
+.m-breakfast .meal-ico {
+	background: rgba(245, 166, 35, 0.14);
 }
 
-.dish-wrap {
+.m-lunch .meal-ico {
+	background: rgba(255, 122, 69, 0.14);
+}
+
+.m-dinner .meal-ico {
+	background: rgba(124, 108, 224, 0.14);
+}
+
+.m-snack .meal-ico {
+	background: rgba(52, 195, 143, 0.14);
+}
+
+.dishes {
 	flex: 1;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	min-height: 52rpx;
+	margin-left: 24rpx;
 }
 
-.dish-chip {
+.dish {
 	display: inline-flex;
 	align-items: center;
-	background: #fff;
+	height: 60rpx;
+	padding: 0 22rpx 0 16rpx;
 	border-radius: 30rpx;
-	padding: 10rpx 18rpx;
-	margin: 0 12rpx 12rpx 0;
-}
-
-.theme-dark .dish-chip {
-	background: #3a3a3c;
+	background: var(--chip);
+	border: 2rpx solid var(--chip-line);
+	margin: 0 14rpx 14rpx 0;
 }
 
 .dish-check {
 	width: 30rpx;
 	height: 30rpx;
 	border-radius: 50%;
-	border: 2rpx solid #ccc;
+	border: 3rpx solid #cfcadf;
 	flex-shrink: 0;
 	display: flex;
 	align-items: center;
 	justify-content: center;
 }
 
-.dish-check--done {
-	background: #1d9e75;
-	border-color: #1d9e75;
+.theme-dark .dish-check {
+	border-color: #55506a;
 }
 
-.dish-tick {
-	font-size: 20rpx;
-	color: #fff;
-	line-height: 1;
+.dish-check--done {
+	background: var(--ok);
+	border-color: var(--ok);
 }
 
 .dish-text {
 	font-size: 26rpx;
-	color: #1a1a1a;
-	margin-left: 10rpx;
+	color: var(--text-1);
+	margin-left: 12rpx;
 }
 
-.theme-dark .dish-text {
-	color: #e5e5e7;
+.dish--done {
+	background: var(--ok-soft);
+	border-color: transparent;
 }
 
-.dish-chip--done {
-	background: rgba(29, 158, 117, 0.12);
+.theme-dark .dish--done {
+	border-color: rgba(29, 158, 117, 0.3);
 }
 
-.dish-chip--done .dish-text {
-	color: #999;
-	text-decoration: line-through;
+.dish--done .dish-text {
+	color: #7d8b86;
+}
+
+.theme-dark .dish--done .dish-text {
+	color: #8fa39b;
+}
+
+.dish-add {
+	display: inline-flex;
+	align-items: center;
+	height: 60rpx;
+	padding: 0 24rpx;
+	border-radius: 30rpx;
+	border: 2rpx dashed var(--dash);
+	font-size: 24rpx;
+	color: var(--text-3);
+	margin-bottom: 14rpx;
 }
 
 .dish-empty {
+	flex: 1;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	height: 60rpx;
+	padding: 0 24rpx;
+	border-radius: 30rpx;
+	border: 2rpx dashed var(--dash);
 	font-size: 24rpx;
-	color: #bbb;
-	padding: 8rpx 0;
+	color: var(--text-3);
+	margin-bottom: 14rpx;
 }
 
-.theme-dark .dish-empty {
-	color: #636366;
+/* ====== 紧凑日卡 ====== */
+.day-card {
+	background: var(--card);
+	border-radius: 36rpx;
+	box-shadow: var(--soft-shadow);
+	padding: 24rpx 28rpx 20rpx;
+	margin-bottom: 20rpx;
 }
 
-/* 底部进度栏 */
-.bottom-bar {
+.day-card-head {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: 18rpx 30rpx;
-	background: #fff;
-	border-top: 1rpx solid #f0f0f0;
+	margin-bottom: 16rpx;
+}
+
+.day-card-left {
+	display: flex;
+	align-items: baseline;
+}
+
+.day-card-name {
+	font-size: 28rpx;
+	font-weight: 700;
+	color: var(--text-1);
+}
+
+.day-card-date {
+	font-size: 22rpx;
+	color: var(--text-3);
+	margin-left: 14rpx;
+}
+
+.day-card-progress {
+	font-size: 22rpx;
+	color: var(--ok);
+	font-weight: 600;
+}
+
+.mini-meals {
+	display: flex;
+	flex-direction: column;
+}
+
+.mini-row,
+.mini-empty-row {
+	display: flex;
+	align-items: flex-start;
+	margin-bottom: 12rpx;
+}
+
+.mini-dot {
+	width: 12rpx;
+	height: 12rpx;
+	border-radius: 50%;
+	flex-shrink: 0;
+	margin-top: 14rpx;
+}
+
+.mini-dot--muted {
+	background: var(--dot);
+}
+
+.mini-name {
+	font-size: 22rpx;
+	color: var(--text-3);
+	flex: 0 0 52rpx;
+	margin-left: 16rpx;
+	line-height: 40rpx;
+}
+
+.mini-dishes {
+	flex: 1;
+	display: flex;
+	flex-wrap: wrap;
+}
+
+.mini-dish {
+	font-size: 24rpx;
+	line-height: 40rpx;
+	padding: 0 18rpx;
+	border-radius: 20rpx;
+	background: var(--chip);
+	/* 底色调淡后靠描边撑住轮廓，否则在白卡上几乎看不见 */
+	border: 2rpx solid var(--chip-line);
+	color: var(--text-1);
+	margin: 0 10rpx 10rpx 0;
+}
+
+.mini-dish--done {
+	background: var(--ok-soft);
+	border-color: transparent;
+	color: #8a9792;
+}
+
+.theme-dark .mini-dish--done {
+	color: #8fa39b;
+}
+
+.mini-empty {
+	font-size: 24rpx;
+	color: #c9c5d8;
+	line-height: 40rpx;
+}
+
+.theme-dark .mini-empty {
+	color: #5b576b;
+}
+
+.day-card-foot {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	height: 56rpx;
+	border-radius: 28rpx;
+	/* 透明底 + 虚线描边，和今日卡里的「+ 添加」保持同一套语言 */
+	background: transparent;
+	border: 2rpx dashed var(--dash);
+	margin-top: 8rpx;
+}
+
+.day-card-foot:active {
+	opacity: 0.7;
+}
+
+.foot-plus {
+	font-size: 30rpx;
+	color: var(--theme-primary-strong);
+	margin-right: 8rpx;
+	line-height: 1;
+}
+
+.foot-text {
+	font-size: 24rpx;
+	color: var(--text-2);
+	font-weight: 500;
+}
+
+/* ====== 底部悬浮操作条 ====== */
+/* 绝对定位浮在列表之上（设计图效果）：列表可以滚到它下面，
+ * 四周露出页面渐变背景，所以胶囊四角都要是圆的 */
+.bottom-wrap {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	padding: 8rpx 24rpx 20rpx;
+	/* 悬浮条自身处理安全区，避免全局 .safe-area-bottom 被 scoped 样式覆盖 */
+	padding-bottom: calc(20rpx + constant(safe-area-inset-bottom));
+	padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
+}
+
+.bottom-bar {
+	box-sizing: border-box;
+	height: 108rpx;
+	border-radius: 54rpx;
+	background: var(--bar);
+	box-shadow: 0 20rpx 60rpx rgba(60, 45, 120, 0.16);
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0 16rpx 0 36rpx;
 }
 
 .theme-dark .bottom-bar {
-	background: #1c1c1e;
-	border-top-color: #38383a;
+	box-shadow: 0 20rpx 60rpx rgba(0, 0, 0, 0.4);
+}
+
+.progress {
+	display: flex;
+	align-items: baseline;
 }
 
 .progress-num {
-	font-size: 34rpx;
-	font-weight: 700;
-	color: #1d9e75;
+	font-size: 38rpx;
+	font-weight: 800;
+	color: var(--ok);
 }
 
 .progress-total {
-	font-size: 24rpx;
-	color: #999;
-	margin-left: 6rpx;
+	font-size: 22rpx;
+	color: var(--text-3);
+	margin-left: 10rpx;
 }
 
-.copy-btn {
-	padding: 14rpx 32rpx;
-	border-radius: 30rpx;
-	background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary));
-	color: #fff;
-	font-size: 24rpx;
+.bar-btns {
+	display: flex;
+	align-items: center;
+}
+
+.btn-ghost {
+	display: flex;
+	align-items: center;
+	/* 加描边后要 border-box，否则会比右侧实心按钮高 4rpx */
+	box-sizing: border-box;
+	height: 76rpx;
+	padding: 0 28rpx;
+	border-radius: 38rpx;
+	background: var(--ghost);
+	border: 2rpx solid var(--ghost-line);
+	margin-right: 16rpx;
+}
+
+.btn-ghost:active,
+.btn-primary:active {
+	opacity: 0.7;
+}
+
+.btn-ghost-text {
+	font-size: 26rpx;
 	font-weight: 600;
-	box-shadow: 0 10rpx 20rpx var(--theme-ring);
+	color: var(--ghost-text);
+	margin-left: 8rpx;
 }
 
-.theme-dark .copy-btn {
+.btn-primary {
+	display: flex;
+	align-items: center;
+	height: 76rpx;
+	padding: 0 32rpx;
+	border-radius: 38rpx;
 	background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary));
+	box-shadow: 0 12rpx 28rpx var(--theme-ring);
+}
+
+.btn-primary-text {
+	font-size: 26rpx;
+	font-weight: 600;
 	color: #fff;
+	margin-left: 8rpx;
 }
 </style>
