@@ -28,11 +28,18 @@ const ICON_MAP = {
 	meal: "li-calendar",
 	sun: "li-sun",
 	moon: "li-moon",
+	// 周餐计划：餐次语义图标
+	breakfast: "li-sun",
+	lunch: "li-utensils",
+	dinner: "li-moon",
+	snack: "li-heart",
 	mic: "li-mic",
 	ai: "li-sparkles",
 	close: "li-x",
 	send: "li-send",
 	check: "li-check",
+	// 统一 header 的返回按钮
+	back: "li-chevron-left",
 };
 
 const props = defineProps({

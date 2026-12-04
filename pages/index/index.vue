@@ -1,22 +1,22 @@
 <template>
 	<view class="calendar-page" :class="[pageThemeClass, { 'theme-dark': isDark }]">
 		<!-- ====== 顶部栏 ====== -->
-		<view class="top-bar" :style="navBarStyle">
-			<view class="top-left">
-				<text class="top-year">{{ currentYear }}</text>
-			</view>
-			<view class="top-right">
-				<view class="top-btn" @tap="goToMeal">
-					<app-icon name="eat" :size="36" color="#999" />
+		<page-header :show-back="false">
+			<template #left>
+				<text class="ph-big">{{ currentYear }}</text>
+			</template>
+			<template #right>
+				<view class="ph-btn" @tap="goToMeal">
+					<app-icon name="eat" :size="36" :color="navIconColor" />
 				</view>
-				<view class="top-btn" @tap="goToStats">
-					<app-icon name="statistics" :size="36" color="#999" />
+				<view class="ph-btn" @tap="goToStats">
+					<app-icon name="statistics" :size="36" :color="navIconColor" />
 				</view>
-				<view class="top-btn" @tap="goToUser">
-					<app-icon name="both" :size="36" color="#999" />
+				<view class="ph-btn" @tap="goToUser">
+					<app-icon name="both" :size="36" :color="navIconColor" />
 				</view>
-			</view>
-		</view>
+			</template>
+		</page-header>
 
 		<!-- ====== 月份导航 ====== -->
 		<view class="month-nav">
@@ -111,6 +111,7 @@ import { getUser } from "@/store/auth.js";
 import { getCurrentProfileThemeClass } from "@/store/profile-theme.js";
 import { normalizeExerciseRemark } from "@/utils/exercise.js";
 import AppIcon from "@/components/app-icon/index.vue";
+import PageHeader from "@/components/page-header/index.vue";
 import DateDetailModal from "@/components/date-detail-modal/index.vue";
 import AiInputModal from "@/components/ai-input-modal/index.vue";
 
@@ -347,42 +348,9 @@ const isCurrentMonth = computed(() => {
 });
 
 /* ---- 状态栏 & 胶囊按钮适配（微信 / APK 兼容） ---- */
-const navBarStyle = computed(() => {
-	const sys = uni.getSystemInfoSync();
-	const statusBarHeight = sys.statusBarHeight || 0;
-	try {
-		// #ifdef MP-WEIXIN
-		const menu = uni.getMenuButtonBoundingClientRect();
-		if (menu && menu.bottom) {
-			const navHeight = menu.bottom + 8;
-			const padRight = sys.windowWidth - menu.left + 12;
-			return {
-				paddingTop: statusBarHeight + "px",
-				height: navHeight - statusBarHeight + "px",
-				lineHeight: menu.height + "px",
-				paddingLeft: "20px",
-				paddingRight: padRight + "px",
-			};
-		}
-		// #endif
-		// APK / H5 回退：留出状态栏高度 + 默认导航栏 44px
-		return {
-			paddingTop: statusBarHeight + "px",
-			height: "44px",
-			lineHeight: "44px",
-			paddingLeft: "20px",
-			paddingRight: "20px",
-		};
-	} catch (e) {
-		return {
-			paddingTop: statusBarHeight + "px",
-			height: "44px",
-			lineHeight: "44px",
-			paddingLeft: "20px",
-			paddingRight: "20px",
-		};
-	}
-});
+/* 状态栏 / 胶囊适配已统一由 components/page-header 承担 */
+// 顶部图标按钮跟随正文色（与 page-header 内部图标一致）
+const navIconColor = computed(() => (isDark.value ? "#ececf1" : "#1a1a1a"));
 
 /* ====== 生成日历网格 ====== */
 const gridCells = ref([]);
@@ -574,45 +542,8 @@ watch([currentYear, currentMonth, persons], buildGrid, { immediate: true });
 }
 
 /* ====== 顶部栏 ====== */
-.top-bar {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-}
-
-.top-left {
-	display: flex;
-	align-items: center;
-}
-
-.top-year {
-	font-size: 48rpx;
-	font-weight: 700;
-	color: #1a1a1a;
-}
-
-.theme-dark .top-year {
-	color: #e5e5e7;
-}
-
-.top-right {
-	display: flex;
-}
-
-.top-btn {
-	margin-left: 10rpx;
-	width: 64rpx;
-	height: 64rpx;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 50%;
-	background: #f8f8f8;
-}
-
-.theme-dark .top-btn {
-	background: #2c2c2e;
-}
+/* 页面头部已统一由 components/page-header 承担：
+ * 左侧年份用 slot 的 .ph-big，右侧图标按钮用 slot 的 .ph-btn（组件内 :deep 提供样式） */
 
 /* ====== 月份导航 ====== */
 .month-nav {

@@ -1,11 +1,7 @@
 <template>
 	<view class="stats-page" :class="[pageThemeClass, { 'stats-dark': isDark }]">
 		<!-- 头部 -->
-		<view class="stats-head" :style="headStyle">
-			<text class="head-back" @tap="goBack">‹</text>
-			<text class="head-title">统计</text>
-			<view class="head-spacer"></view>
-		</view>
+		<page-header title="统计" @back="goBack" />
 
 		<!-- 模式切换 -->
 		<view class="period-row">
@@ -227,6 +223,7 @@ import {
 	gymTrackingLabel,
 } from "@/utils/exercise.js";
 import AppIcon from "@/components/app-icon/index.vue";
+import PageHeader from "@/components/page-header/index.vue";
 import TrendLineChart from "@/components/trend-line-chart/index.vue";
 
 const isDark = ref(getTheme() === "dark");
@@ -239,42 +236,7 @@ onShow(() => {
 });
 
 /* ---- 状态栏 & 胶囊按钮适配（微信 / APK 兼容） ---- */
-const headStyle = computed(() => {
-	const sys = uni.getSystemInfoSync();
-	const statusBarHeight = sys.statusBarHeight || 0;
-	try {
-		// #ifdef MP-WEIXIN
-		const menu = uni.getMenuButtonBoundingClientRect();
-		if (menu && menu.bottom) {
-			const navHeight = menu.bottom + 8;
-			const padRight = sys.windowWidth - menu.left + 12;
-			return {
-				paddingTop: statusBarHeight + "px",
-				height: navHeight - statusBarHeight + "px",
-				lineHeight: menu.height + "px",
-				paddingLeft: "20px",
-				paddingRight: padRight + "px",
-			};
-		}
-		// #endif
-		// APK / H5 回退
-		return {
-			paddingTop: statusBarHeight + "px",
-			height: "44px",
-			lineHeight: "44px",
-			paddingLeft: "20px",
-			paddingRight: "20px",
-		};
-	} catch (e) {
-		return {
-			paddingTop: statusBarHeight + "px",
-			height: "44px",
-			lineHeight: "44px",
-			paddingLeft: "20px",
-			paddingRight: "20px",
-		};
-	}
-});
+/* 状态栏 / 胶囊适配已统一由 components/page-header 承担 */
 
 const periods = [
 	{ id: "week", label: "本周" },
@@ -820,36 +782,7 @@ function goBack() {
 }
 
 /* ====== 头部 ====== */
-.stats-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-}
-
-.head-back {
-	font-size: 52rpx;
-	font-weight: 200;
-	color: #1a1a1a;
-	width: 60rpx;
-}
-
-.stats-dark .head-back {
-	color: #e5e5e7;
-}
-
-.head-title {
-	font-size: 34rpx;
-	font-weight: 700;
-	color: #1a1a1a;
-}
-
-.stats-dark .head-title {
-	color: #e5e5e7;
-}
-
-.head-spacer {
-	width: 60rpx;
-}
+/* 页面头部已统一由 components/page-header 承担 */
 
 /* ====== 周期切换 ====== */
 .period-row {

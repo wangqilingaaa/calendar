@@ -1,11 +1,7 @@
 <template>
 	<view class="user-page" :class="[pageThemeClass, { 'user-dark': isDark }]">
 		<!-- ====== 自定义导航栏 ====== -->
-		<view class="nav" :style="headStyle">
-			<text class="nav-back" @tap="goBack">‹</text>
-			<text class="nav-title">我的</text>
-			<view class="nav-spacer"></view>
-		</view>
+		<page-header title="我的" @back="goBack" />
 
 		<!-- ====== 身份 Hero：头像 + 名字 + 标签 + 本月概览 ====== -->
 		<view class="hero">
@@ -194,8 +190,8 @@ import { getBindings } from "@/api/binding.js";
 import { updateProfile } from "@/api/auth.js";
 import { queryBodyMetricsByRange } from "@/api/body-metrics.js";
 import { getMonthData } from "@/store/calendar.js";
-import { usePageHeadStyle } from "@/utils/page-head.js";
 import AppIcon from "@/components/app-icon/index.vue";
+import PageHeader from "@/components/page-header/index.vue";
 
 /** 版本号：与 manifest.json 的 versionName 保持一致（发版脚本会自动 +1，记得同步） */
 const appVersion = "1.3.9";
@@ -228,8 +224,7 @@ const themeColor = computed(
 	() => THEME_COLORS[pageThemeClass.value] || THEME_COLORS["theme-neutral"],
 );
 
-/* ---- 状态栏 & 胶囊适配 ---- */
-const headStyle = usePageHeadStyle();
+/* ---- 状态栏 & 胶囊适配已统一由 components/page-header 承担 ---- */
 const placeholderColor = computed(() => (isDark.value ? "#5b5766" : "#bfc2cb"));
 
 /* ============ 日期工具 ============ */
@@ -563,31 +558,7 @@ onShow(() => {
 }
 
 /* ====== 导航栏 ====== */
-.nav {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 0 24rpx;
-}
-
-.nav-back {
-	width: 60rpx;
-	font-size: 52rpx;
-	font-weight: 200;
-	line-height: 1;
-	text-align: center;
-	color: var(--u-text);
-}
-
-.nav-title {
-	font-size: 34rpx;
-	font-weight: 600;
-	color: var(--u-text);
-}
-
-.nav-spacer {
-	width: 60rpx;
-}
+/* 页面头部已统一由 components/page-header 承担 */
 
 /* ====== Hero ====== */
 .hero {

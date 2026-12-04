@@ -1,11 +1,7 @@
 <template>
 	<view class="color-page" :class="[pageThemeClass, { 'color-dark': isDark }]">
 		<!-- 头部 -->
-		<view class="color-head" :style="headStyle">
-			<text class="head-back" @tap="goBack">‹</text>
-			<text class="head-title">人物颜色</text>
-			<text class="head-spacer"></text>
-		</view>
+		<page-header title="人物颜色" @back="goBack" />
 
 		<!-- 说明 -->
 		<view class="tip-card">
@@ -50,7 +46,6 @@ import { ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { getTheme } from "@/store/theme.js";
 import { getCurrentProfileThemeClass } from "@/store/profile-theme.js";
-import { usePageHeadStyle } from "@/utils/page-head.js";
 import {
 	buildPersons,
 	setPersonColor,
@@ -59,10 +54,10 @@ import {
 } from "@/store/persons.js";
 import { getBindings } from "@/api/binding.js";
 import AppIcon from "@/components/app-icon/index.vue";
+import PageHeader from "@/components/page-header/index.vue";
 
 const isDark = ref(getTheme() === "dark");
 const pageThemeClass = ref(getCurrentProfileThemeClass());
-const headStyle = usePageHeadStyle();
 
 const persons = ref([]);
 /** 缓存最近一次绑定数据，改色时无需重新请求接口 */
@@ -128,38 +123,7 @@ function goBack() {
 }
 
 /* ---- 头部 ---- */
-.color-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	margin-bottom: 12rpx;
-}
-
-.head-back {
-	font-size: 52rpx;
-	font-weight: 200;
-	color: #1a1a1a;
-	width: 60rpx;
-	text-align: center;
-}
-
-.color-dark .head-back {
-	color: #e5e5e7;
-}
-
-.head-title {
-	font-size: 34rpx;
-	font-weight: 700;
-	color: #1a1a1a;
-}
-
-.color-dark .head-title {
-	color: #e5e5e7;
-}
-
-.head-spacer {
-	width: 60rpx;
-}
+/* 页面头部已统一由 components/page-header 承担 */
 
 /* ---- 说明 ---- */
 .tip-card {

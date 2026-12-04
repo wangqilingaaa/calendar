@@ -1,11 +1,7 @@
 <template>
 	<view class="binding-page" :class="[pageThemeClass, { 'binding-dark': isDark }]">
 		<!-- 头部 -->
-		<view class="binding-head" :style="headStyle">
-			<text class="head-back" @tap="goBack">‹</text>
-			<text class="head-title">伴侣绑定</text>
-			<text class="head-spacer"></text>
-		</view>
+		<page-header title="伴侣绑定" @back="goBack" />
 
 		<!-- 已绑定 -->
 		<view class="section-title">已绑定</view>
@@ -80,7 +76,7 @@ import { onShow } from "@dcloudio/uni-app";
 import { getUser } from "@/store/auth.js";
 import { getTheme } from "@/store/theme.js";
 import { getCurrentProfileThemeClass } from "@/store/profile-theme.js";
-import { usePageHeadStyle } from "@/utils/page-head.js";
+import PageHeader from "@/components/page-header/index.vue";
 import {
 	getBindings,
 	applyBinding,
@@ -90,7 +86,6 @@ import {
 
 const isDark = ref(getTheme() === "dark");
 const pageThemeClass = ref(getCurrentProfileThemeClass());
-const headStyle = usePageHeadStyle();
 
 const userId = (getUser() || {}).id || 0;
 
@@ -209,38 +204,7 @@ function goBack() {
 }
 
 /* ---- 头部 ---- */
-.binding-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	margin-bottom: 12rpx;
-}
-
-.head-back {
-	font-size: 52rpx;
-	font-weight: 200;
-	color: #1a1a1a;
-	width: 60rpx;
-	text-align: center;
-}
-
-.binding-dark .head-back {
-	color: #e5e5e7;
-}
-
-.head-title {
-	font-size: 34rpx;
-	font-weight: 700;
-	color: #1a1a1a;
-}
-
-.binding-dark .head-title {
-	color: #e5e5e7;
-}
-
-.head-spacer {
-	width: 60rpx;
-}
+/* 页面头部已统一由 components/page-header 承担 */
 
 /* ---- 分区标题 ---- */
 .section-title {

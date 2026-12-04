@@ -1,11 +1,7 @@
 <template>
 	<view class="body-page" :class="[pageThemeClass, { 'body-dark': isDark }]">
 		<!-- 头部 -->
-		<view class="body-head" :style="headStyle">
-			<text class="head-back" @tap="goBack">‹</text>
-			<text class="head-title">身体数据</text>
-			<text class="head-action" @tap="openCreate">记录</text>
-		</view>
+		<page-header title="身体数据" right-text="记录" @back="goBack" @right-tap="openCreate" />
 
 		<!-- 最新数据 -->
 		<view v-if="latest" class="card summary-card">
@@ -117,6 +113,7 @@ import { onShow } from "@dcloudio/uni-app";
 import { getTheme } from "@/store/theme.js";
 import { getCurrentProfileThemeClass } from "@/store/profile-theme.js";
 import AppIcon from "@/components/app-icon/index.vue";
+import PageHeader from "@/components/page-header/index.vue";
 import TrendLineChart from "@/components/trend-line-chart/index.vue";
 import {
 	queryBodyMetricsByRange,
@@ -146,41 +143,7 @@ const METRIC_FIELDS = [
 ];
 
 /* ---- 状态栏 & 胶囊按钮适配（微信 / APK 兼容） ---- */
-const headStyle = computed(() => {
-	const sys = uni.getSystemInfoSync();
-	const statusBarHeight = sys.statusBarHeight || 0;
-	try {
-		// #ifdef MP-WEIXIN
-		const menu = uni.getMenuButtonBoundingClientRect();
-		if (menu && menu.bottom) {
-			const navHeight = menu.bottom + 8;
-			const padRight = sys.windowWidth - menu.left + 12;
-			return {
-				paddingTop: statusBarHeight + "px",
-				height: navHeight - statusBarHeight + "px",
-				lineHeight: menu.height + "px",
-				paddingLeft: "20px",
-				paddingRight: padRight + "px",
-			};
-		}
-		// #endif
-		return {
-			paddingTop: statusBarHeight + "px",
-			height: "44px",
-			lineHeight: "44px",
-			paddingLeft: "20px",
-			paddingRight: "20px",
-		};
-	} catch (e) {
-		return {
-			paddingTop: statusBarHeight + "px",
-			height: "44px",
-			lineHeight: "44px",
-			paddingLeft: "20px",
-			paddingRight: "20px",
-		};
-	}
-});
+/* 状态栏 / 胶囊适配已统一由 components/page-header 承担 */
 
 /* ---- 日期工具 ---- */
 function pad(n) {
@@ -491,46 +454,8 @@ function goBack() {
 }
 
 /* ---- 头部 ---- */
-.body-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	margin-bottom: 12rpx;
-}
-
-.head-back {
-	font-size: 52rpx;
-	font-weight: 200;
-	color: #1a1a1a;
-	width: 60rpx;
-	text-align: center;
-}
-
-.body-dark .head-back {
-	color: #e5e5e7;
-}
-
-.head-title {
-	font-size: 34rpx;
-	font-weight: 700;
-	color: #1a1a1a;
-}
-
-.body-dark .head-title {
-	color: #e5e5e7;
-}
-
-.head-action {
-	font-size: 28rpx;
-	font-weight: 600;
-	color: var(--theme-primary-strong);
-	width: 60rpx;
-	text-align: center;
-}
-
-.body-dark .head-action {
-	color: var(--theme-primary);
-}
+/* ---- 头部 ---- */
+/* 页面头部已统一由 components/page-header 承担 */
 
 /* ---- 卡片底座 ---- */
 .card {
