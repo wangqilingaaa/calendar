@@ -1,69 +1,92 @@
 <template>
 	<view class="calendar-page" :class="[pageThemeClass, { 'theme-dark': isDark }]">
-		<!-- ====== 顶部栏 ====== -->
+		<!-- ====== 顶部栏：月份标题组 + 月份切换 + 三个入口 ====== -->
 		<page-header :show-back="false">
 			<template #left>
-				<text class="ph-big">{{ currentYear }}</text>
+				<view class="month-lockup">
+					<text class="ml-month">{{ currentMonth + 1 }}月</text>
+					<text class="ml-year">{{ currentYear }}</text>
+				</view>
+				<view class="month-switch">
+					<text class="ms-btn" @tap="prevMonth">‹</text>
+					<text class="ms-btn" @tap="nextMonth">›</text>
+				</view>
 			</template>
 			<template #right>
-				<view class="ph-btn" @tap="goToMeal">
-					<app-icon name="eat" :size="36" :color="navIconColor" />
+				<view class="nav-icon" @tap="goToMeal">
+					<app-icon name="eat" :size="38" :color="navIconColor" />
 				</view>
-				<view class="ph-btn" @tap="goToStats">
-					<app-icon name="statistics" :size="36" :color="navIconColor" />
+				<view class="nav-icon" @tap="goToStats">
+					<app-icon name="statistics" :size="38" :color="navIconColor" />
 				</view>
-				<view class="ph-btn" @tap="goToUser">
-					<app-icon name="both" :size="36" :color="navIconColor" />
+				<view class="nav-icon" @tap="goToUser">
+					<app-icon name="both" :size="38" :color="navIconColor" />
 				</view>
 			</template>
 		</page-header>
 
-		<!-- ====== 月份导航 ====== -->
-		<view class="month-nav">
-			<text class="nav-arrow" @tap="prevMonth">‹</text>
-			<text class="nav-title">{{ currentMonth + 1 }}月</text>
-			<text class="nav-arrow" @tap="nextMonth">›</text>
-		</view>
+		<view class="page-scroll">
+			<!-- ====== 月历卡片：每格只有日期数字 + 人物色点 ====== -->
+			<view class="cal-card">
+				<view class="weekday-row">
+					<text v-for="(wd, wi) in weekdays" :key="wd" class="weekday-cell"
+						:class="{ 'weekday-weekend': wi > 4 }">{{ wd }}</text>
+				</view>
 
-		<!-- ====== 星期标题栏 ====== -->
-		<view class="weekday-row">
-			<text v-for="wd in weekdays" :key="wd" class="weekday-cell"
-				:class="{ 'weekday-weekend': wd === '六' || wd === '日' }">{{ wd }}</text>
-		</view>
+				<view class="calendar-grid">
+					<view v-for="(cell, idx) in gridCells" :key="idx" class="date-cell" :class="{
+						'date-cell--other': !cell.isCurrentMonth,
+						'date-cell--today': cell.isToday,
+					}" @tap="selectDate(cell)">
+						<!-- 状态色块：内缩一圈，和相邻格子之间留缝 -->
+						<view v-if="cell.statusSoft" class="cell-bg" :style="{ backgroundColor: cell.statusSoft }"></view>
+						<text class="date-num">{{ cell.day }}</text>
+						<view class="person-dots">
+							<view v-for="(d, di) in cell.personDots" :key="di" class="person-dot"
+								:style="{ backgroundColor: d.color }"></view>
+						</view>
+					</view>
+				</view>
+			</view>
 
-		<!-- ====== 日期网格 ====== -->
-		<view class="calendar-grid">
-			<view v-for="(cell, idx) in gridCells" :key="idx" class="date-cell" :class="{
-				'date-cell--other': !cell.isCurrentMonth,
-				'date-cell--today': cell.isToday,
-			}" @tap="selectDate(cell)">
-				<!-- 日期数字 -->
-				<text class="date-num" :class="{ 'date-num--today': cell.isToday }">{{ cell.day }}</text>
+			<!-- ====== 今日速览（仅当前月显示） ====== -->
+			<view v-if="isCurrentMonth" class="today-section">
+				<view class="today-head">
+					<text class="th-title">今天</text>
+					<text class="th-sub">{{ todayLabel }}</text>
+					<text v-if="todayEvents.length" class="th-more" @tap="openTodayModal">{{ todayEvents.length }} 条记录 ›</text>
+				</view>
 
-				<!-- 人物色点 -->
-				<view v-if="cell.personDots.length" class="person-dots">
-					<view v-for="(d, di) in cell.personDots" :key="di" class="person-dot" :style="{ backgroundColor: d.color }">
+				<view v-if="todayEventViews.length" class="event-list">
+					<view v-for="item in todayEventViews" :key="item.key" class="event-item" @tap="openTodayModal">
+						<view class="ei-icon" :style="{ backgroundColor: item.softColor }">
+							<app-icon :name="item.icon" :size="34" :color="item.color" />
+						</view>
+						<view class="ei-text">
+							<text class="ei-title">{{ item.title }}</text>
+							<text v-if="item.desc" class="ei-desc">{{ item.desc }}</text>
+						</view>
+						<view class="ei-who" :style="{ backgroundColor: item.personColor }"></view>
 					</view>
 				</view>
 
-				<!-- 状态标记 -->
-				<view v-if="cell.status !== 'normal'" class="status-mark" :style="{ backgroundColor: cell.statusColor }"></view>
-				<!-- 计数角标 -->
-				<text v-if="cell.countTotal > 0" class="count-badge">{{
-					cell.countTotal
-				}}</text>
+				<view v-else class="today-empty" @tap="openTodayModal">
+					<text>今天还没有记录，按住下方按钮说一句</text>
+				</view>
 			</view>
 		</view>
 
-		<!-- ====== 今日按钮 ====== -->
-		<view v-if="!isCurrentMonth" class="today-fab" @tap="goToday">
-			<text>今天</text>
-		</view>
-
-		<!-- ====== AI 语音按钮 ====== -->
-		<view class="ai-fab" :class="{ 'ai-fab--recording': recording }" @tap="handleAiTap" @longpress="handleAiLongPress"
-			@touchend="handleAiTouchEnd" @touchcancel="handleAiTouchEnd">
-			<app-icon name="ai" :size="40" :color="recording ? '#ff3b30' : '#fff'" />
+		<!-- ====== 底部：录音胶囊（非当前月时左侧出现「今天」） ====== -->
+		<view class="dock">
+			<view v-if="!isCurrentMonth" class="today-btn" @tap="goToday">
+				<text>今天</text>
+			</view>
+			<view class="mic-capsule" :class="{ 'mic-capsule--recording': recording }" @tap="handleAiTap"
+				@longpress="handleAiLongPress" @touchend="handleAiTouchEnd" @touchcancel="handleAiTouchEnd">
+				<app-icon name="mic" :size="38" color="#fff" />
+				<text class="mic-text">{{ recording ? '松开结束' : '按住说话' }}</text>
+				<text v-if="!recording" class="mic-sub">轻点打字</text>
+			</view>
 		</view>
 
 		<!-- ====== 录音中浮层 ====== -->
@@ -119,6 +142,10 @@ const now = new Date();
 const currentYear = ref(now.getFullYear());
 const currentMonth = ref(now.getMonth());
 const weekdays = ["一", "二", "三", "四", "五", "六", "日"];
+const WEEKDAY_NAMES = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+/* 今日速览最多直接列出的条数，其余收进「N 条记录 ›」 */
+const TODAY_PREVIEW_LIMIT = 3;
 
 /* ---- 主题 ---- */
 const isDark = ref(getTheme() === "dark");
@@ -144,7 +171,7 @@ onShow(async () => {
 			return (
 				String(current.id) !== String(person.id) ||
 				String(current.identity_tag || current.name) !==
-					String(person.identity_tag || person.name) ||
+				String(person.identity_tag || person.name) ||
 				current.color !== person.color
 			);
 		});
@@ -352,6 +379,20 @@ const isCurrentMonth = computed(() => {
 // 顶部图标按钮跟随正文色（与 page-header 内部图标一致）
 const navIconColor = computed(() => (isDark.value ? "#ececf1" : "#1a1a1a"));
 
+/* ====== 工具 ====== */
+function pad2(n) {
+	return String(n).padStart(2, "0");
+}
+
+/** 把 #RRGGBB 转成带透明度的 rgba，用于状态底色、类型图标底色 */
+function withAlpha(hex, alpha) {
+	if (!hex || hex[0] !== "#" || hex.length !== 7) return "";
+	const r = parseInt(hex.slice(1, 3), 16);
+	const g = parseInt(hex.slice(3, 5), 16);
+	const b = parseInt(hex.slice(5, 7), 16);
+	return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 /* ====== 生成日历网格 ====== */
 const gridCells = ref([]);
 const monthDataRef = ref({}); // 缓存当月数据
@@ -360,7 +401,7 @@ async function buildGrid() {
 	const year = currentYear.value;
 	const month = currentMonth.value;
 	const today = new Date();
-	const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+	const todayKeyStr = `${today.getFullYear()}-${pad2(today.getMonth() + 1)}-${pad2(today.getDate())}`;
 
 	const firstDay = new Date(year, month, 1).getDay();
 	const startOffset = firstDay === 0 ? 6 : firstDay - 1;
@@ -371,7 +412,8 @@ async function buildGrid() {
 	monthDataRef.value = monthData;
 
 	const cells = [];
-	const totalCells = 42;
+	// 按当月实际需要渲染 5 或 6 行，不再固定 42 格
+	const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
 
 	for (let i = 0; i < totalCells; i++) {
 		let day;
@@ -396,9 +438,7 @@ async function buildGrid() {
 			dateMonth = month;
 		}
 
-		const mm = String(dateMonth + 1).padStart(2, "0");
-		const dd = String(day).padStart(2, "0");
-		const key = `${dateYear}-${mm}-${dd}`;
+		const key = `${dateYear}-${pad2(dateMonth + 1)}-${pad2(day)}`;
 		const data = monthData[key];
 		const status = data?.status?.status;
 
@@ -423,30 +463,97 @@ async function buildGrid() {
 			return person ? { color: person.color } : { color: "#9B59B6" };
 		});
 
-		const countTotal = data ? data.events.length : 0;
-
 		cells.push({
 			year: dateYear,
 			month: dateMonth,
 			day,
 			isCurrentMonth: isCurrentMonthCell,
-			isToday: key === todayKey,
+			isToday: key === todayKeyStr,
 			key,
 			status: status || "normal",
-			statusColor:
-				statusDef.color !== "transparent" ? statusDef.color : "",
+			// 状态只用整格浅色底表示，不再叠加角标 / 底部横条
+			statusSoft:
+				statusDef.color !== "transparent"
+					? withAlpha(statusDef.color, 0.12)
+					: "",
 			personDots,
-			countTotal,
 		});
 	}
 
 	gridCells.value = cells;
 }
 
+/* ====== 今日速览 ====== */
+const todayKey = computed(() => {
+	const t = new Date();
+	return `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`;
+});
+
+const todayLabel = computed(() => {
+	const t = new Date();
+	return `${t.getMonth() + 1}月${t.getDate()}日 ${WEEKDAY_NAMES[t.getDay()]}`;
+});
+
+const todayEvents = computed(() => {
+	if (!isCurrentMonth.value) return [];
+	const data = monthDataRef.value[todayKey.value];
+	return data ? data.events : [];
+});
+
+/**
+ * 今日速览条目：合并规则与日期详情弹窗保持一致
+ * （可计数类型按 类型|人物|备注 合并，结构化健身记录每条独立）。
+ */
+const todayEventViews = computed(() => {
+	const merged = [];
+	const typeMap = {};
+
+	todayEvents.value.forEach((event) => {
+		const personId = normalizePersonId(event.person || "both", persons.value);
+		if (event.source === "gym") {
+			merged.push({ ...event, person: personId, count: 0 });
+			return;
+		}
+		const type = EVENT_TYPES.find((item) => item.id === event.type);
+		if (type && type.countable) {
+			const key = `${event.type}|${personId}|${event.title}`;
+			if (typeMap[key]) {
+				typeMap[key].count += 1;
+			} else {
+				typeMap[key] = { ...event, person: personId, count: 1 };
+			}
+		} else {
+			merged.push({ ...event, person: personId, count: 0 });
+		}
+	});
+
+	Object.values(typeMap).forEach((value) => merged.push(value));
+	merged.sort((a, b) => a.type.localeCompare(b.type));
+
+	return merged.slice(0, TODAY_PREVIEW_LIMIT).map((ev) => {
+		const type = EVENT_TYPES.find((item) => item.id === ev.type);
+		const typeName = type ? type.name : "自定义";
+		const color = type ? type.color : "#8E8E93";
+		const person = findPersonById(ev.person, persons.value);
+		// diaryToEvent 在没有备注时会用事件名兜底，这里去掉这层冗余
+		const remark = ev.title && ev.title !== typeName ? ev.title : "";
+		const countText = ev.count > 1 ? `×${ev.count}` : "";
+		return {
+			key: `${ev.source}-${ev.id}`,
+			icon: ev.type,
+			color,
+			softColor: withAlpha(color, 0.12),
+			title: typeName,
+			desc: [countText, remark].filter(Boolean).join(" · "),
+			personColor: person ? person.color : "#9B59B6",
+		};
+	});
+});
+
 /* ====== 选中日期的事件（从缓存取，不额外请求） ====== */
 const selectedEvents = computed(() => {
 	if (!selectedDate.value) return [];
-	const key = `${selectedDate.value.year}-${String(selectedDate.value.month + 1).padStart(2, "0")}-${String(selectedDate.value.day).padStart(2, "0")}`;
+	const key = `${selectedDate.value.year}-${pad2(selectedDate.value.month + 1)}-${pad2(selectedDate.value.day)}`;
 	const data = monthDataRef.value[key];
 	return data ? data.events : [];
 });
@@ -458,6 +565,19 @@ function selectDate(cell) {
 		month: cell.month,
 		day: cell.day,
 		status: cell.status,
+	};
+	modalVisible.value = true;
+}
+
+/** 从「今日速览」进入今天的详情弹窗 */
+function openTodayModal() {
+	const t = new Date();
+	const data = monthDataRef.value[todayKey.value];
+	selectedDate.value = {
+		year: t.getFullYear(),
+		month: t.getMonth(),
+		day: t.getDate(),
+		status: data?.status?.status || "normal",
 	};
 	modalVisible.value = true;
 }
@@ -525,6 +645,14 @@ watch([currentYear, currentMonth, persons], buildGrid, { immediate: true });
 <style lang="scss" scoped>
 /* ====== 根容器 ====== */
 .calendar-page {
+	--c-card: #ffffff;
+	--c-text-1: #1a1a1a;
+	--c-text-2: #6b6b76;
+	--c-text-3: #a6a6b2;
+	--c-line: rgba(0, 0, 0, 0.06);
+	--c-item-shadow: 0 2rpx 6rpx rgba(0, 0, 0, 0.04);
+	--c-card-shadow: 0 20rpx 60rpx rgba(60, 50, 110, 0.08);
+
 	background: linear-gradient(180deg,
 			var(--theme-page-top) 0%,
 			var(--theme-page-mid) 220rpx,
@@ -532,9 +660,19 @@ watch([currentYear, currentMonth, persons], buildGrid, { immediate: true });
 	display: flex;
 	flex-direction: column;
 	height: 100vh;
+	box-sizing: border-box;
+	position: relative;
 }
 
 .calendar-page.theme-dark {
+	--c-card: #221f29;
+	--c-text-1: #ececf1;
+	--c-text-2: #a09fae;
+	--c-text-3: #6f6e7c;
+	--c-line: rgba(255, 255, 255, 0.08);
+	--c-item-shadow: none;
+	--c-card-shadow: 0 20rpx 60rpx rgba(0, 0, 0, 0.35);
+
 	background: linear-gradient(180deg,
 			var(--theme-page-top-dark) 0%,
 			var(--theme-page-mid-dark) 220rpx,
@@ -543,250 +681,348 @@ watch([currentYear, currentMonth, persons], buildGrid, { immediate: true });
 
 /* ====== 顶部栏 ====== */
 /* 页面头部已统一由 components/page-header 承担：
- * 左侧年份用 slot 的 .ph-big，右侧图标按钮用 slot 的 .ph-btn（组件内 :deep 提供样式） */
+ * 左侧 slot 放月份标题组 + 月份切换，右侧 slot 放三个入口图标 */
 
-/* ====== 月份导航 ====== */
-.month-nav {
+.month-lockup {
 	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: 10rpx 0 16rpx;
+	align-items: baseline;
 }
 
-.nav-arrow {
-	font-size: 48rpx;
-	font-weight: 200;
-	color: #999;
-	padding: 0 36rpx;
+.ml-month {
+	font-size: 52rpx;
+	font-weight: 800;
+	color: var(--c-text-1);
 	line-height: 1;
 }
 
-.theme-dark .nav-arrow {
-	color: #8e8e93;
-}
-
-.nav-title {
-	font-size: 36rpx;
+.ml-year {
+	margin-left: 12rpx;
+	font-size: 26rpx;
 	font-weight: 600;
-	color: #1a1a1a;
-	text-align: center;
-	width: 120rpx;
+	color: var(--c-text-3);
+	line-height: 1;
 }
 
-.theme-dark .nav-title {
-	color: #e5e5e7;
+.month-switch {
+	display: flex;
+	align-items: center;
+	margin-left: 8rpx;
+}
+
+.ms-btn {
+	width: 56rpx;
+	height: 56rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 36rpx;
+	line-height: 1;
+	color: var(--c-text-3);
+}
+
+.ms-btn:active {
+	opacity: 0.6;
+}
+
+.nav-icon {
+	width: 68rpx;
+	height: 68rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.nav-icon + .nav-icon {
+	margin-left: 4rpx;
+}
+
+.nav-icon:active {
+	opacity: 0.6;
+}
+
+/* ====== 可滚动内容区 ====== */
+.page-scroll {
+	flex: 1;
+	min-height: 0;
+	box-sizing: border-box;
+	overflow-y: auto;
+	-webkit-overflow-scrolling: touch;
+	padding: 0 28rpx 200rpx;
+	/* 安全区单独覆盖，避免 padding 简写里混 env() 在不支持时被整条丢弃 */
+	padding-bottom: calc(200rpx + constant(safe-area-inset-bottom));
+	padding-bottom: calc(200rpx + env(safe-area-inset-bottom));
+}
+
+/* ====== 月历卡片 ====== */
+.cal-card {
+	background: var(--c-card);
+	border-radius: 48rpx;
+	box-shadow: var(--c-card-shadow);
+	/* 网格最后一行自带 8rpx margin-bottom，这里少给一点，保持上下视觉对称 */
+	padding: 32rpx 20rpx 20rpx;
 }
 
 /* ====== 星期行 ====== */
 .weekday-row {
 	display: flex;
-	padding: 8rpx 0 12rpx;
+	margin-bottom: 16rpx;
 }
 
 .weekday-cell {
 	flex: 1;
 	text-align: center;
-	font-size: 22rpx;
-	color: #999;
-	font-weight: 500;
+	font-size: 24rpx;
+	color: var(--c-text-3);
+	font-weight: 600;
 }
 
 .weekday-weekend {
-	color: #ff3b30;
-}
-
-.theme-dark .weekday-cell {
-	color: #8e8e93;
+	color: #ff2d55;
+	opacity: 0.7;
 }
 
 /* ====== 日期网格 ====== */
+/* 行距用 margin-bottom 而不是 flex 的 row-gap：老版本基础库对 flex gap 支持不一致 */
 .calendar-grid {
 	display: flex;
 	flex-wrap: wrap;
-	padding: 0 12rpx;
 }
 
-/* ====== 日期单元格 ====== */
+/* ====== 日期单元格：只有日期数字 + 人物色点 ====== */
 .date-cell {
 	position: relative;
 	width: 14.28%;
-	height: 100rpx;
+	height: 108rpx;
+	margin-bottom: 8rpx;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
 	box-sizing: border-box;
-	border-radius: 12rpx;
+	border-radius: 28rpx;
 }
 
-.date-cell--other .date-num {
-	color: #c0c0c0;
-}
-
-.theme-dark .date-cell--other .date-num {
-	color: #636366;
-}
-
-.date-cell--today {
-	background: var(--theme-soft-bg);
-	border-radius: 14rpx;
-}
-
-.theme-dark .date-cell--today {
-	background: var(--theme-soft-bg-dark);
+/* 状态色块不铺满整格：左右各缩 8rpx、上下各缩 4rpx，
+ * 相邻两天同为假期/重要时色块之间仍有 16rpx 缝隙，不会连成一片。 */
+.cell-bg {
+	position: absolute;
+	left: 8rpx;
+	right: 8rpx;
+	top: 4rpx;
+	bottom: 4rpx;
+	border-radius: 22rpx;
 }
 
 .date-num {
-	font-size: 30rpx;
-	color: #1a1a1a;
-	font-weight: 400;
+	position: relative;
+	font-size: 32rpx;
+	color: var(--c-text-1);
+	font-weight: 500;
 	line-height: 1;
 }
 
-.theme-dark .date-num {
-	color: #e5e5e7;
+.date-cell--other .date-num {
+	color: var(--c-text-3);
+	opacity: 0.5;
 }
 
-.date-num--today {
-	color: var(--theme-primary-strong);
+/* 今天：主题色实心圆 */
+.date-cell--today .date-num {
+	width: 60rpx;
+	height: 60rpx;
+	border-radius: 50%;
+	background: var(--theme-primary);
+	color: #ffffff;
 	font-weight: 700;
-}
-
-.theme-dark .date-num--today {
-	color: var(--theme-primary);
-}
-
-/* 状态标记(底部小横条) */
-.status-mark {
-	position: absolute;
-	bottom: 8rpx;
-	left: 50%;
-	transform: translateX(-50%);
-	width: 32rpx;
-	height: 5rpx;
-	border-radius: 3rpx;
-}
-
-/* 人物色点(右上角) */
-.person-dots {
-	position: absolute;
-	top: 6rpx;
-	right: 6rpx;
 	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+/* 人物色点：日期数字正下方一行 */
+.person-dots {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 6rpx;
+	height: 10rpx;
+	margin-top: 10rpx;
 }
 
 .person-dot {
 	width: 10rpx;
 	height: 10rpx;
 	border-radius: 50%;
-	margin-left: 3rpx;
 }
 
-.person-dot:first-child {
-	margin-left: 0;
+/* ====== 今日速览 ====== */
+.today-section {
+	padding-top: 44rpx;
 }
 
-/* 计数角标(左上角) */
-.count-badge {
-	position: absolute;
-	top: 4rpx;
-	left: 4rpx;
-	font-size: 18rpx;
+.today-head {
+	display: flex;
+	align-items: baseline;
+	padding: 0 12rpx 24rpx;
+}
+
+.th-title {
+	font-size: 30rpx;
 	font-weight: 700;
-	color: #ff9500;
-	background: rgba(255, 149, 0, 0.12);
-	border-radius: 14rpx;
-	padding: 2rpx 8rpx;
-	text-align: center;
+	color: var(--c-text-1);
+}
+
+.th-sub {
+	margin-left: 16rpx;
+	font-size: 24rpx;
+	color: var(--c-text-3);
+}
+
+.th-more {
+	margin-left: auto;
+	font-size: 24rpx;
+	color: var(--c-text-3);
+}
+
+.event-list {
+	display: flex;
+	flex-direction: column;
+	gap: 16rpx;
+}
+
+.event-item {
+	display: flex;
+	align-items: center;
+	gap: 24rpx;
+	padding: 26rpx 28rpx;
+	background: var(--c-card);
+	border-radius: 32rpx;
+	box-shadow: var(--c-item-shadow);
+}
+
+.event-item:active {
+	opacity: 0.75;
+}
+
+.ei-icon {
+	width: 68rpx;
+	height: 68rpx;
+	border-radius: 22rpx;
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.ei-text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.ei-title {
+	font-size: 28rpx;
+	font-weight: 600;
+	color: var(--c-text-1);
 	line-height: 1.3;
 }
 
-/* ====== 今日 FAB ====== */
-.today-fab {
-	position: fixed;
-	bottom: 100rpx;
-	left: 50%;
-	transform: translateX(-50%);
-	background: #1a1a1a;
-	color: #fff;
-	padding: 14rpx 36rpx;
-	border-radius: 40rpx;
+.ei-desc {
+	margin-top: 4rpx;
 	font-size: 24rpx;
-	font-weight: 600;
-	z-index: 100;
+	color: var(--c-text-2);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
-.theme-dark .today-fab {
-	background: #e5e5e7;
-	color: #1c1c1e;
-}
-
-/* ====== AI 语音按钮 ====== */
-.ai-fab {
-	position: fixed;
-	bottom: 100rpx;
-	right: 40rpx;
-	width: 104rpx;
-	height: 104rpx;
+.ei-who {
+	width: 14rpx;
+	height: 14rpx;
 	border-radius: 50%;
+	flex-shrink: 0;
+}
+
+.today-empty {
+	padding: 52rpx 32rpx;
+	text-align: center;
+	font-size: 26rpx;
+	color: var(--c-text-3);
+	border: 2rpx dashed var(--c-line);
+	border-radius: 32rpx;
+}
+
+/* ====== 底部录音胶囊 ====== */
+.dock {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 20rpx;
+	padding: 0 36rpx 48rpx;
+	/* 安全区单独覆盖，避免 padding 简写里混 env() 在不支持时被整条丢弃 */
+	padding-bottom: calc(48rpx + constant(safe-area-inset-bottom));
+	padding-bottom: calc(48rpx + env(safe-area-inset-bottom));
+}
+
+.today-btn {
+	width: 96rpx;
+	height: 96rpx;
+	border-radius: 34rpx;
+	flex-shrink: 0;
+	background: var(--c-card);
+	box-shadow: var(--c-card-shadow);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 24rpx;
+	font-weight: 700;
+	color: var(--theme-primary-strong);
+}
+
+.theme-dark .today-btn {
+	color: var(--theme-primary);
+}
+
+.today-btn:active {
+	opacity: 0.75;
+}
+
+.mic-capsule {
+	flex: 1;
+	height: 104rpx;
+	border-radius: 52rpx;
 	background: linear-gradient(135deg, var(--theme-primary) 0%, var(--theme-secondary) 100%);
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	box-shadow: 0 12rpx 32rpx var(--theme-ring);
-	z-index: 100;
-	transition:
-		transform 0.15s ease,
-		box-shadow 0.15s ease;
+	gap: 16rpx;
+	box-shadow: 0 20rpx 48rpx var(--theme-ring);
+	transition: transform 0.15s ease;
 }
 
-.ai-fab::before {
-	content: "";
-	position: absolute;
-	top: -6rpx;
-	right: -6rpx;
-	bottom: -6rpx;
-	left: -6rpx;
-	border-radius: 50%;
-	background: linear-gradient(135deg,
-			var(--theme-ring) 0%,
-			var(--theme-soft-bg-dark) 100%);
-	z-index: -1;
-	animation: ai-halo 2.4s ease-in-out infinite;
+.mic-capsule:active {
+	transform: scale(0.98);
 }
 
-.ai-fab:active {
-	transform: scale(0.92);
-	box-shadow: 0 6rpx 18rpx var(--theme-ring);
-}
-
-.ai-fab--recording {
+.mic-capsule--recording {
 	background: linear-gradient(135deg, #ff3b30 0%, #ff6b35 100%);
-	box-shadow: 0 12rpx 32rpx rgba(255, 59, 48, 0.45);
+	box-shadow: 0 20rpx 48rpx rgba(255, 59, 48, 0.35);
 }
 
-.ai-fab--recording::before {
-	background: linear-gradient(135deg,
-			rgba(255, 59, 48, 0.4) 0%,
-			rgba(255, 107, 53, 0.25) 100%);
-	animation: ai-halo 1.2s ease-in-out infinite;
+.mic-text {
+	font-size: 28rpx;
+	font-weight: 600;
+	color: #ffffff;
 }
 
-@keyframes ai-halo {
-	0% {
-		transform: scale(1);
-		opacity: 0.6;
-	}
-
-	50% {
-		transform: scale(1.08);
-		opacity: 0.2;
-	}
-
-	100% {
-		transform: scale(1);
-		opacity: 0.6;
-	}
+.mic-sub {
+	font-size: 24rpx;
+	color: rgba(255, 255, 255, 0.75);
 }
 
 /* ====== 录音中浮层 ====== */
@@ -812,7 +1048,6 @@ watch([currentYear, currentMonth, persons], buildGrid, { immediate: true });
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	backdrop-filter: blur(6rpx);
 }
 
 .record-pulse {

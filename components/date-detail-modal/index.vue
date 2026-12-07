@@ -104,6 +104,7 @@
 				<view class="block-title">
 					<text>{{ editingEvent ? "编辑事件" : "添加" }}</text>
 					<text v-if="editingEvent" class="block-title-hint">— {{ editingEvent.title }}</text>
+					<text v-if="editingGroupCount > 1" class="block-title-hint">（共 {{ editingGroupCount }} 条，一起修改）</text>
 					<text v-if="editingEvent" class="block-title-action" @tap="cancelEdit">取消</text>
 				</view>
 
@@ -358,6 +359,13 @@ const visibleEventViews = computed(() =>
 			),
 );
 
+// 把 createdAt 解析成毫秒时间戳；缺失或无法解析时返回 0（排到列表末尾）
+function eventTime(ev) {
+	if (!ev || !ev.createdAt) return 0;
+	const t = new Date(ev.createdAt).getTime();
+	return isNaN(t) ? 0 : t;
+}
+
 // 从 props.events 合并展示（可计数类型合并，不发起 API 请求）
 function updateEvents() {
 	isDark.value = getTheme() === "dark";
@@ -384,6 +392,13 @@ function updateEvents() {
 			const key = event.type + "|" + personId + "|" + event.title;
 			if (typeMap[key]) {
 				typeMap[key].count++;
+				// 合并组按「最早一条」的创建时间定位：
+				// 这样加减计数后整组不会在列表里跳来跳去，同时仍满足创建时间倒序。
+				const groupTime = eventTime(typeMap[key]);
+				const t = eventTime(event);
+				if (t && (!groupTime || t < groupTime)) {
+					typeMap[key].createdAt = event.createdAt;
+				}
 			} else {
 				typeMap[key] = {
 					...event,
@@ -401,8 +416,13 @@ function updateEvents() {
 	});
 
 	Object.values(typeMap).forEach((value) => merged.push(value));
-	// 固定排序，避免父组件刷新后同类事件在列表中跳动。
-	merged.sort((a, b) => a.type.localeCompare(b.type));
+	// 按创建时间倒序（最新记录在最上面）；
+	// 时间相同或都缺失时退回按类型排序，保证刷新后顺序稳定不跳动。
+	merged.sort((a, b) => {
+		const diff = eventTime(b) - eventTime(a);
+		if (diff !== 0) return diff;
+		return a.type.localeCompare(b.type);
+	});
 
 	events.value = merged;
 	// 筛选的人物已不在当天事件中时回退到全部，避免出现无法解释的空列表
@@ -609,13 +629,24 @@ async function saveEvent(title) {
 
 		saving.value = true;
 		try {
-			await updateEvent(
-				original.id,
-				editDate.value,
-				addType.value,
-				title,
-				personPayload,
-			);
+			// 可计数的合并行：把组内全部记录一起改成同一份（日期/类型/备注/人物），
+			// 否则只改第一条会让这一行分裂成「1 条新 + N-1 条旧」。
+			const group =
+				original.source === "gym" || !countableType(original.type)
+					? []
+					: groupRecordsOf(original);
+			const targetIds =
+				group.length > 1 ? group.map((record) => record.id) : [original.id];
+
+			for (const id of targetIds) {
+				await updateEvent(
+					id,
+					editDate.value,
+					addType.value,
+					title,
+					personPayload,
+				);
+			}
 		} catch (_) {
 			// 请求层已提示错误，保留编辑态方便重试
 			return false;
@@ -698,14 +729,59 @@ function confirmDelete(title, content, confirmText = "删除") {
 	});
 }
 
+/**
+ * 找出某一行在原始事件里对应的全部记录。
+ *
+ * 可计数类型在列表里是合并展示的（一行 = N 条同类型/同人物/同备注的日记），
+ * 而合并行只保留了组内第一条的 id，所以删除必须回到原始事件里按
+ * 「类型 + 人物 + 备注」把整组捞出来，不能只删 event.id。
+ * 结构化健身记录（gym）不参与合并，不走这里。
+ */
+function groupRecordsOf(event) {
+	const targetPerson = String(
+		normalizePersonId(event.person || "both", persons.value),
+	);
+	const targetTitle = event.title || "";
+	return (props.events || []).filter((raw) => {
+		if (raw.source === "gym") return false;
+		if (raw.type !== event.type) return false;
+		if ((raw.title || "") !== targetTitle) return false;
+		return (
+			String(normalizePersonId(raw.person || "both", persons.value)) ===
+			targetPerson
+		);
+	});
+}
+
+/** 编辑中的合并行一共对应多少条记录（>1 时在标题旁提示「一起修改」） */
+const editingGroupCount = computed(() => {
+	const ev = editingEvent.value;
+	if (!ev || ev.source === "gym" || !countableType(ev.type)) return 1;
+	return Math.max(1, groupRecordsOf(ev).length);
+});
+
 async function delEvent(event) {
+	// x 号 = 删除整行：可计数的合并行要删掉组内全部记录，不管计数显示几
+	const group =
+		event.source === "gym" || !countableType(event.type)
+			? []
+			: groupRecordsOf(event);
+
 	const confirmed = await confirmDelete(
 		"删除事件",
-		`确定删除「${event.title || "该事件"}」吗？此操作不可撤销。`,
+		group.length > 1
+			? `确定删除「${event.title || "该事件"}」的全部 ${group.length} 条记录吗？此操作不可撤销。`
+			: `确定删除「${event.title || "该事件"}」吗？此操作不可撤销。`,
 	);
 	if (!confirmed) return;
+
 	if (event.source === "gym") {
 		await deleteGymRecord(event.id);
+	} else if (group.length > 1) {
+		// 逐条删除，删完统一刷新一次，避免中间态让列表闪烁
+		for (const record of group) {
+			await removeEvent(record.id);
+		}
 	} else {
 		await removeEvent(event.id);
 	}
