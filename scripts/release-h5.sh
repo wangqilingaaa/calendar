@@ -82,7 +82,29 @@ if [ "$SKIP_BUILD" = false ]; then
 	sed -i '' -E "s/\"versionCode\"([[:space:]]*:[[:space:]]*)\"?[0-9]+\"?/\"versionCode\"\1\"$NEW_CODE\"/" "$MANIFEST"
 	grep -q "\"versionName\" *: *\"$NEW_NAME\"" "$MANIFEST" || fail "versionName 更新失败"
 	grep -q "\"versionCode\" *: *\"$NEW_CODE\"" "$MANIFEST" || fail "versionCode 更新失败"
-	log "版本号: ${CUR_NAME} → ${NEW_NAME}（versionCode ${CUR_CODE} → ${NEW_CODE}），发布后记得提交 manifest.json"
+
+	# version.json 是页面展示与 App 热更新判断的统一版本来源，必须与 manifest 同步，
+	# 否则会出现「我的」页显示的版本号和实际热更新版本号对不上。
+	VERSION_FILE="$ROOT_DIR/version.json"
+	if [ -f "$VERSION_FILE" ]; then
+		command -v python3 >/dev/null 2>&1 || fail "需要 python3 来同步 version.json"
+		python3 - "$VERSION_FILE" "$NEW_NAME" "$NEW_CODE" <<'PY'
+import datetime, json, sys
+
+path, name, code = sys.argv[1], sys.argv[2], int(sys.argv[3])
+with open(path, encoding="utf-8") as fp:
+    data = json.load(fp)
+data["versionName"] = name
+data["versionCode"] = code
+data["buildTime"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+with open(path, "w", encoding="utf-8") as fp:
+    json.dump(data, fp, ensure_ascii=False, indent=2)
+    fp.write("\n")
+PY
+		log "已同步 version.json: ${NEW_NAME}（${NEW_CODE}）"
+	fi
+
+	log "版本号: ${CUR_NAME} → ${NEW_NAME}（versionCode ${CUR_CODE} → ${NEW_CODE}），发布后记得提交 manifest.json / version.json"
 
 	log "构建 H5 生产包..."
 	(

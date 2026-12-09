@@ -34,6 +34,7 @@ calendar/
 │   ├── exercise-form/           # 运动（健身房）录入表单：动作联想（含上次训练数据）+ 按 tracking_type 切换次数/计时/有氧三形态，校验后 emit submit
 │   ├── ai-input-modal/          # AI 文字输入、示例提示、解析结果确认
 │   ├── meal-detail-modal/       # 某天某餐次的菜单/原材料编辑
+│   ├── app-update-modal/        # App 热更新弹窗：版本说明 + 下载进度 + 强制/稍后
 │   └── trend-line-chart/        # 纯 view 绘制的折线图（体重趋势）
 ├── api/
 │   ├── config.js                # API_BASE 后端地址
@@ -44,6 +45,7 @@ calendar/
 │   ├── meal-plan.js             # 周计划、食谱条目、原材料
 │   ├── gym-actions.js           # 健身动作搜索（新动作由健身记录接口自动入库）
 │   ├── gym-records.js           # 健身训练记录 CRUD（结构化组次/重量）
+│   ├── app-update.js            # 检查 App 更新（公开接口，无需登录）
 │   └── ai.js                    # 后端 AI 解析/示例生成 + 微信语音识别
 ├── store/
 │   ├── calendar.js              # 事件类型、日期状态、日记 CRUD 封装、按月查询、统计聚合
@@ -53,14 +55,18 @@ calendar/
 │   └── profile-theme.js         # 按用户性别返回资料主题类
 ├── utils/
 │   ├── exercise.js              # 健身组明细汇总文本
+│   ├── app-version.js           # 读 version.json，提供版本号唯一来源
+│   ├── app-update.js            # App 热更新：检查/下载/安装/重启 + 失败次数保护
 │   └── page-head.js             # usePageHeadStyle：custom 导航栏的状态栏/胶囊适配
 ├── scripts/
-│   └── release-h5.sh            # H5 发版：构建/上传/备份/切换/健康检查
+│   ├── release-h5.sh            # H5 发版：构建/上传/备份/切换/健康检查
+│   └── release-app.sh           # App 发版：版本自增/上传 wgt 或 apk/登记发布记录
 ├── static/fonts/                # remixicon.css + woff2 字体
-├── App.vue                      # 启动登录检查 + 全局 CSS 变量与主题类
+├── App.vue                      # 启动登录检查 + 延迟触发更新检查 + 全局 CSS 变量与主题类
 ├── main.js                      # Vue 实例化
 ├── pages.json                   # 页面路由（首项为 login，其余页面 custom 导航栏）
-├── manifest.json                # 应用配置与版本号（H5 发版时自动 patch+1）
+├── manifest.json                # 应用配置与版本号（发版时自动 patch+1）
+├── version.json                 # 资源版本号，热更新判断依据（与 manifest 同步自增）
 └── uni.scss                     # SCSS 变量（uni 官方 + 日历自定义）
 ```
 
@@ -84,6 +90,26 @@ H5 站点部署在服务器 `/var/www/calendar`，由 nginx `calendar-923.conf` 
 - 脚本使用 HBuilderX 内置 uni-app 编译器无界面构建 H5，经 workbench CLI 上传，备份线上目录到 `/var/www/calendar.bak-<时间戳>` 后原子切换，并做 HTTP 200 健康检查
 - 每次发版构建前自动递增 `manifest.json` 的 `versionName`（patch+1）与 `versionCode`（+1），发布后需提交该文件
 - app 端（Android/iOS）与小程序由开发者自行打包，不走该脚本
+
+## 发版（App 热更新）
+
+App 端通过 wgt 资源包热更新：`plus.runtime.install()` 装入新资源后重启生效，无需重新上架。
+
+**版本号规则**（关键，容易踩坑）：
+- `version.json` 的 `versionCode` 是「资源版本号」，热更新判断只比这个数字，且必须单调递增
+- 打原生包（apk/ipa）和只发 wgt 时都要自增，因为包里携带的都是新资源
+- 不要用 `plus.runtime.getProperty` 的 version 判断：装了 wgt 后它返回的是 wgt 内版本，原生壳版本反而丢失
+- 不要用 `versionName` 字符串比大小：`"1.3.9" > "1.3.10"` 在字符串比较下成立
+
+**发布流程**：
+- `scripts/release-app.sh`：自动自增 `version.json` 与 `manifest.json` → 等 HBuilderX 打完 wgt → 上传并登记发布记录
+- `scripts/release-app.sh --wgt <file>`：包已打好，直接上传（不改版本号）
+- `scripts/release-app.sh --native <file>`：上传整包，用于原生能力变更后的强制升级
+- 需要 `RELEASE_TOKEN`，或提供 `RELEASE_USERNAME` / `RELEASE_PASSWORD` 自动登录换取
+
+**边界**：wgt 只能更新页面/JS/CSS/static；新增原生插件、改权限、改启动图与应用图标必须重打整包，此时后端把 `type` 标为 `native`，客户端引导下载 apk。
+
+**客户端行为**：启动延迟 1.5s 检查（不抢首屏带宽），30 分钟内不重复请求；同一版本连续失败 2 次后静默跳过，避免每次启动都弹窗又每次都失败。
 
 ## 架构
 
@@ -199,7 +225,7 @@ App.vue (onLaunch 检查登录态)
 ## Notes
 
 - 项目暂未接入任何 CI / 测试框架 / 状态管理库
-- **版本号**: `manifest.json` 的 `versionName` / `versionCode`，每次发版必须更新；`scripts/release-h5.sh` 构建前自动 patch+1
+- **版本号**: `version.json` 是唯一版本来源（页面展示、热更新判断都读它），`manifest.json` 与之保持同步。`scripts/release-h5.sh` 与 `scripts/release-app.sh` 都会自动 patch+1；不要在页面里硬编码版本号
 - **appid**: 微信小程序 appid 为 `wx91ec11812be402b2`，已配置在 manifest.json，切换环境时注意检查
 - **后端地址**: 统一在 `api/config.js` 修改 `API_BASE`（当前为生产 IP），本地开发改用注释中的地址
 - **图标系统**: 使用 Remix Icon v4.6.0，通过 `components/app-icon` 组件封装（`ICON_MAP` 映射），禁止引入 emoji 或自定义 SVG；新增图标先在 ICON_MAP 中注册

@@ -151,6 +151,12 @@
 			<text>退出登录</text>
 		</view>
 		<text class="version">王无敌的每日记录 · v{{ appVersion }}</text>
+		<!-- 手动检查更新：App 端真实请求；小程序 / H5 无热更新能力，点击直接提示已是最新 -->
+		<text class="check-update" :class="{ 'check-update--busy': checkingUpdate }" @tap="handleCheckUpdate">
+			{{ checkingUpdate ? "检查中…" : "检查更新" }}
+		</text>
+
+		<app-update-modal />
 
 		<!-- ====== 编辑资料：底部抽屉 ====== -->
 		<view v-if="showEditProfile" class="mask" @tap="closeEditProfile">
@@ -192,9 +198,38 @@ import { queryBodyMetricsByRange } from "@/api/body-metrics.js";
 import { getMonthData } from "@/store/calendar.js";
 import AppIcon from "@/components/app-icon/index.vue";
 import PageHeader from "@/components/page-header/index.vue";
+import AppUpdateModal from "@/components/app-update-modal/index.vue";
+import { CURRENT_VERSION_NAME } from "@/utils/app-version.js";
+import { manualCheckUpdate, markUpdatePage } from "@/utils/app-update.js";
 
-/** 版本号：与 manifest.json 的 versionName 保持一致（发版脚本会自动 +1，记得同步） */
-const appVersion = "1.3.9";
+/** 版本号统一取自 version.json，发版脚本会同步 manifest 与 version.json，不再手工维护 */
+const appVersion = CURRENT_VERSION_NAME;
+
+/** 手动检查更新进行中，用于禁用重复点击 */
+const checkingUpdate = ref(false);
+
+/**
+ * 手动检查更新。
+ * 必须强制检查：自动检查有 30 分钟节流和「连续失败 2 次跳过」的保护，
+ * 用户主动点的时候应该真的发一次请求，否则会出现「点了没反应」的观感。
+ */
+async function handleCheckUpdate() {
+	if (checkingUpdate.value) return;
+	checkingUpdate.value = true;
+	try {
+		const result = await manualCheckUpdate();
+		// 有更新时交给更新弹窗处理，这里不叠加 toast
+		if (result.hasUpdate) return;
+		if (result.failed) {
+			uni.showToast({ title: "检查失败，请稍后重试", icon: "none" });
+			return;
+		}
+		// 小程序 / H5 没有 wgt 热更新能力，统一按「已是最新」反馈，不暴露内部差异
+		uni.showToast({ title: "已是最新版本", icon: "none" });
+	} finally {
+		checkingUpdate.value = false;
+	}
+}
 
 /** 资料主题 → 图标主色：app-icon 需要具体色值，读不到 CSS 变量 */
 const THEME_COLORS = {
@@ -501,6 +536,8 @@ function handleLogout() {
 // onShow 覆盖首次进入，以及从身体 / 绑定 / 人物颜色等子页面返回的场景
 onShow(() => {
 	isDark.value = getTheme() === "dark";
+	// 标记栈顶页面，更新弹窗只在当前页面渲染
+	markUpdatePage();
 	loadStats();
 	loadBody();
 	loadBindings();
@@ -992,6 +1029,23 @@ onShow(() => {
 	text-align: center;
 	font-size: 22rpx;
 	color: var(--u-text3);
+}
+
+/* 检查更新：保持小字、不加边框，避免在页面底部堆出视觉重量 */
+.check-update {
+	display: block;
+	margin-top: 10rpx;
+	text-align: center;
+	font-size: 22rpx;
+	color: var(--theme-primary);
+}
+
+.check-update--busy {
+	color: var(--u-text3);
+}
+
+.check-update:active {
+	opacity: 0.6;
 }
 
 /* ====== 编辑资料抽屉 ====== */

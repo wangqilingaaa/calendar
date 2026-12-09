@@ -1,6 +1,7 @@
 <script setup>
 import { onLaunch } from '@dcloudio/uni-app'
 import { checkAuth } from '@/store/auth.js'
+import { checkForUpdate } from '@/utils/app-update.js'
 
 // App.vue 改成 setup 结构后，应用级生命周期要改用 uni-app 提供的组合式 API，
 // 这样可以保持启动、显示、隐藏时机和原来完全一致。
@@ -9,6 +10,12 @@ onLaunch(() => {
 	if (!checkAuth()) {
 		uni.reLaunch({ url: '/pages/login/index' })
 	}
+
+	// App 端检查资源热更新：延迟发起，先让首屏把数据请求发出去。
+	// 内部已做条件编译，小程序/H5 调用会直接返回，不会产生额外请求。
+	setTimeout(() => {
+		checkForUpdate()
+	}, 1500)
 })
 </script>
 

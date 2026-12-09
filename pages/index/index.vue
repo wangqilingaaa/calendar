@@ -109,6 +109,9 @@
 		<date-detail-modal v-if="selectedDate" :year="selectedDate.year" :month="selectedDate.month" :day="selectedDate.day"
 			:events="selectedEvents" :visible="modalVisible" :status="selectedDate.status" :persons="persons"
 			@close="closeModal" @refresh="refreshCalendar" />
+
+		<!-- ====== App 资源热更新弹窗（仅 App 端有更新时出现） ====== -->
+		<app-update-modal />
 	</view>
 </template>
 
@@ -137,6 +140,8 @@ import AppIcon from "@/components/app-icon/index.vue";
 import PageHeader from "@/components/page-header/index.vue";
 import DateDetailModal from "@/components/date-detail-modal/index.vue";
 import AiInputModal from "@/components/ai-input-modal/index.vue";
+import AppUpdateModal from "@/components/app-update-modal/index.vue";
+import { checkForUpdate, markUpdatePage } from "@/utils/app-update.js";
 
 const now = new Date();
 const currentYear = ref(now.getFullYear());
@@ -160,6 +165,10 @@ const persons = ref(PERSONS); // 兜底：加载前用硬编码列表
 onShow(async () => {
 	isDark.value = getTheme() === "dark";
 	pageThemeClass.value = getCurrentProfileThemeClass();
+	// 标记栈顶页面，更新弹窗只在当前页面渲染
+	markUpdatePage();
+	// App 从后台回到前台时补一次更新检查；内部有 30 分钟节流，重复触发不会反复请求
+	checkForUpdate();
 	// 人物颜色支持本地自定义，返回首页时重新读取；
 	// 仅在数据有变化时替换，避免无谓触发日历重新请求
 	const next = await loadPersons();
