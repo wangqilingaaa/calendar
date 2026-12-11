@@ -35,6 +35,16 @@
 - 「记住我」：勾选写 localStorage（uni 持久化），取消只写 sessionStorage（`utils/session.js`）。
 - 微信一键登录已删除（原实现是拿 `uni.login` 的 code 当账号密码调登录接口，只在小程序成立）。
 
+## App 端（app-vue）没有 DOM —— 反复踩的坑（2026-12-11）
+- app-vue 的**页面逻辑跑在独立 JS 运行时（service 层）**，没有 `document` / `window`。
+  H5 能跑的 DOM 操作在 App 里全都无效，而且不报错、只是静默不生效。
+- 已踩两次：
+  1. 运行时注入 `@font-face` → App 图标全空（1.3.15）。字体必须写在 CSS 里（`styles/icons.css` Base64）。
+  2. `h("input")` 手写输入框 + `e.target.value` 取值 → App 里 v-model 永远是空，登录/注册都点不动（1.3.15~1.3.16）。
+     uni 的事件是 `{ detail: { value } }`；且 app-vue 里模板 `<input>` 也编译成原生 `input` 标签，
+     但 v-model 走的是 uni 的 `vModelText` 指令，**要跟就用 v-model，别手写 onInput**。
+- 结论：登录页输入框统一走 `components/native-input`（H5 原生 DOM / App 与小程序用 uni input + v-model）。
+
 ## 图标体系（2026-12-11 定稿：脚本裁子集 + Base64 内联）
 - **全站统一 Remix Icon 4.6.0**，`utils/icons.js` 里 27 个语义名 → 图标名，页面只写 `<app-icon name="eat" />`。
 - `styles/icons.css`（脚本 `scripts/gen-icon-css.py` 生成）：`@font-face`（Base64，字体仅 3KB）+ 类名 → 码点，整份 6.5KB。
