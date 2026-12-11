@@ -35,6 +35,7 @@ calendar/
 │   ├── ai-input-modal/          # AI 文字输入、示例提示、解析结果确认
 │   ├── meal-detail-modal/       # 某天某餐次的菜单/原材料编辑
 │   ├── app-update-modal/        # App 热更新弹窗：版本说明 + 下载进度 + 强制/稍后
+│   ├── native-input/            # 登录页输入框：H5 原生 <input> / App 与小程序用 uni input
 │   └── trend-line-chart/        # 纯 view 绘制的折线图（体重趋势）
 ├── api/
 │   ├── config.js                # API_BASE 后端地址
@@ -239,6 +240,10 @@ App.vue (onLaunch 检查登录态)
   - 生成脚本从 CDN 下载官方字体再裁剪，`--css` / `--woff2` 可指定本地文件离线跑。国内不要用 jsDelivr（不可达）；BootCDN / staticfile / baomitu 均可用
   - 尺寸：`size` 默认 rpx；px 布局页面（登录页）传 `unit="px"`；要跟随 CSS 变量传 `color="currentColor"`
   - 换图标库只改这三处，页面不用动
+- **App 端没有 DOM（重要）**: app-vue 的页面逻辑跑在独立 JS 运行时里，**没有 `document` / `window`**。
+  两个后果：① 运行时注入 `@font-face`、`document.querySelector` 之类全部无效；② `h("input")` 这类原生标签的事件是
+  uni 的 `{ detail: { value } }`，按 `e.target.value` 取值只会拿到 undefined，v-model 永远是空（1.3.15/1.3.16 登录不了就是这个）。
+  输入框统一走 `components/native-input`（H5 原生 / App 与小程序用 uni 组件），别在 App 上用原生 DOM 那套
 - **黑夜模式**: 通过 CSS 自定义属性 `var(--bg)` 等实现，主题状态存于 `uni.storage`（`app_theme`），未手动选择时跟随系统
 - **资料主题**: 按用户性别（男/女/未设置）切换 `theme-male` / `theme-female` / `theme-neutral`，页面 `onShow` 时重新读取
 - **人物体系**: 前端主键统一为数据库 `user.id`；"共同"固定 `both`；绑定关系仅 `active` 状态进入人物列表；展示优先使用 `identity_tag`

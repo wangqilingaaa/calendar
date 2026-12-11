@@ -202,10 +202,11 @@ import AppIcon from "@/components/app-icon/index.vue";
 import NativeInput from "@/components/native-input/index.vue";
 
 /**
- * 登录页（Web 版）
+ * 登录页（Web 版：H5 + App WebView）
  *
- * 登录页已明确不再兼容小程序，因此这里用原生 <input>（见 components/native-input）：
- * 密码显隐、浏览器密码管理器填充、回车提交都依赖真实 DOM 行为，uni 的 <input> 给不了。
+ * 输入框统一走 components/native-input，内部按平台分叉：
+ *   - H5：原生 <input>，密码显隐、密码管理器填充、回车提交都依赖真实 DOM
+ *   - App：uni 的 <input> 组件（app-vue 逻辑层没有 DOM，原生标签的事件取不到值）
  *
  * 单位用 px 而不是 rpx：本页要在 ≥900px 的宽屏上切双栏，rpx 会随视口线性放大。
  */

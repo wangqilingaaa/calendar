@@ -1,61 +1,66 @@
-<script>
-import { h } from "vue";
+<template>
+	<!-- #ifdef H5 -->
+	<!-- Web：真实 DOM input，密码管理器填充 / autocomplete / 回车提交才正常 -->
+	<h5-input :model-value="modelValue" :type="type" :name="name" :autocomplete="autocomplete"
+		:placeholder="placeholder" :maxlength="maxlength" :has-suffix="hasSuffix" :error="error"
+		@update:model-value="emit('update:modelValue', $event)" @confirm="emit('confirm', $event)" />
+	<!-- #endif -->
+
+	<!-- #ifndef H5 -->
+	<!-- App / 小程序：逻辑层没有 DOM，只能用 uni 的 input 组件 -->
+	<input v-model="inner" class="ni-input"
+		:class="{ 'ni-input--suffix': hasSuffix, 'ni-input--error': error }" :type="type"
+		:placeholder="placeholder" :maxlength="maxlength" confirm-type="done"
+		@confirm="emit('confirm', $event)" />
+	<!-- #endif -->
+</template>
+
+<script setup>
+import { computed } from "vue";
+// #ifdef H5
+import H5Input from "./h5.vue";
+// #endif
 
 /**
- * 原生 <input> 包装。
+ * 输入框（登录页专用）
  *
- * 为什么不用 uni-app 内置的 <input>：uni-h5 的 Input 组件把 autocomplete 硬限制成
- * "off" / "one-time-code"（见 @dcloudio/uni-h5 的 AUTOCOMPLETES 常量），
- * 浏览器与密码管理器据此拒绝填充账号密码；它也没有 name 属性可填。
+ * 两套实现，按平台切换，对外 props / 事件完全一致：
+ *   - H5：原生 <input>（见 h5.vue），为了密码管理器与 autocomplete
+ *   - App / 小程序：uni 的 <input> 组件
  *
- * 登录页已明确不再兼容小程序，所以这里直接用渲染函数产出原生 <input>：
- * 模板里的 <input> 会被编译器改写成 <uni-input>，而 h("input") 不会走组件解析，
- * 在 H5 与 App（webview）下都是真实 DOM 元素。
- *
- * 样式全部走父页面传下来的 --lg-* CSS 变量，深色模式不需要额外处理。
+ * 【踩过的坑】不要图省事在 App 上也用 h("input") 手写 onInput：
+ * app-vue 的页面逻辑跑在独立 JS 运行时，事件被 uni 包成 `{ detail: { value } }`，
+ * 按 `e.target.value` 取值只会拿到 undefined，v-model 永远是空，
+ * 表现为「能打字，但登录/注册一直提示请输入用户名」。
+ * 这里改用 v-model 走 uni 自己的 vModelText 指令，不猜事件结构。
  */
-export default {
-	name: "NativeInput",
-	props: {
-		modelValue: { type: String, default: "" },
-		// text | password
-		type: { type: String, default: "text" },
-		// 原生 autocomplete：username / current-password / new-password ...
-		autocomplete: { type: String, default: "off" },
-		name: { type: String, default: "" },
-		placeholder: { type: String, default: "" },
-		maxlength: { type: [Number, String], default: 140 },
-		// 右侧有按钮（眼睛）时留出内边距
-		hasSuffix: { type: Boolean, default: false },
-		error: { type: Boolean, default: false },
-	},
-	emits: ["update:modelValue", "confirm"],
-	setup(props, { emit }) {
-		return () =>
-			h("input", {
-				class: [
-					"ni-input",
-					props.hasSuffix ? "ni-input--suffix" : "",
-					props.error ? "ni-input--error" : "",
-				],
-				value: props.modelValue,
-				type: props.type,
-				name: props.name,
-				autocomplete: props.autocomplete,
-				placeholder: props.placeholder,
-				maxlength: props.maxlength,
-				onInput: (e) => emit("update:modelValue", e.target.value),
-				onKeydown: (e) => {
-					if (e.key !== "Enter") return;
-					e.preventDefault();
-					emit("confirm", e);
-				},
-			});
-	},
-};
+const props = defineProps({
+	modelValue: { type: String, default: "" },
+	// text | password
+	type: { type: String, default: "text" },
+	// 原生 autocomplete：username / current-password / new-password ...（仅 H5 生效）
+	autocomplete: { type: String, default: "off" },
+	name: { type: String, default: "" },
+	placeholder: { type: String, default: "" },
+	maxlength: { type: [Number, String], default: 140 },
+	// 右侧有按钮（眼睛）时留出内边距
+	hasSuffix: { type: Boolean, default: false },
+	error: { type: Boolean, default: false },
+});
+
+const emit = defineEmits(["update:modelValue", "confirm"]);
+
+/** 非 H5 分支的 v-model 中转：读写都转给父组件的 modelValue */
+const inner = computed({
+	get: () => props.modelValue,
+	set: (v) => emit("update:modelValue", v),
+});
 </script>
 
 <style lang="scss" scoped>
+/* 样式只写一份：H5 分支的原生 input 是 h5.vue 的根节点，
+ * Vue 会把父组件的 scope id 打到子组件根节点上，所以这里的 .ni-input 对两个分支都生效。
+ * 颜色全部走父页面传下来的 --lg-* 变量，深色模式不需要额外处理。 */
 .ni-input {
 	width: 100%;
 	height: 50px;
