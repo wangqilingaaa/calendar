@@ -4,14 +4,22 @@
  * 唯一的图标来源。页面/组件只用语义名（`<app-icon name="eat" />`），
  * 不直接写 `ri-*` 类名，换图标库时只改这一个文件。
  *
- * 字形从 CDN 加载，见 `utils/icon-font.js`；类名与码点在
- * `styles/icons.css`（由 `scripts/gen-icon-css.py` 生成，不要手改）。
+ * 字形与样式在 `styles/icons.css`（由 `scripts/gen-icon-css.py` 生成，不要手改）：
+ * 脚本会从 CDN 下载官方字体，只裁出这里用到的字形再 Base64 内联。
+ * 为什么不用运行时 CDN 加载，见那个脚本的头部注释（App 逻辑层没有 document、小程序 WXSS 不支持网络字体）。
  *
  * 新增图标：
  *   1. 在这里加一条映射（图标名去 remixicon.com 查，注意要 `-line` 线形版本）
  *   2. 跑 `python3 scripts/gen-icon-css.py` 重新生成 styles/icons.css
- * 少跑第 2 步的话图标会是空白（类名没有码点），这是唯一的坑。
+ * 少跑第 2 步的话图标会是空白（类名没有码点、字体里也没有字形），这是唯一的坑。
  */
+
+/** 图标字体版本。码点跟版本绑定，改版本要重新生成样式，别单独动这一行 */
+export const ICON_FONT_VERSION = "4.6.0";
+
+/** 图标字体 CDN 地址（仅供脚本下载，客户端不请求它） */
+export const ICON_FONT_CDN =
+	`https://cdn.bootcdn.net/ajax/libs/remixicon/${ICON_FONT_VERSION}/remixicon.woff2`;
 
 /** 图标类名前缀，Remix Icon 的约定 */
 export const ICON_PREFIX = "ri-";
