@@ -37,13 +37,30 @@ const DEFAULT_PERSONS = Object.freeze([
 	},
 ]);
 
-/** 人物配色覆盖的本地存储键（仅本机生效） */
+/** 人物配色覆盖的本地存储键前缀（仅本机生效，按账号隔离） */
 const PERSON_COLORS_KEY = "person_colors";
+
+/**
+ * 配色按账号分键存储。
+ *
+ * 之前所有账号共用一个 person_colors，而「共同」的 person id 固定是 both，
+ * 于是同一台设备换账号登录时，上一个人的「共同」配色会串到新账号上。
+ * 现在键名带上 user id。
+ *
+ * 注意：旧版共用键不做迁移。无法判断那份配色属于这台设备上的哪个账号，
+ * 迁移给当前登录用户就可能把别人的偏好当成自己的；代价是老版本设置过的
+ * 自定义配色会重置一次（配色是可随时重选的本机偏好，比串数据划算）。
+ */
+function colorsStorageKey() {
+	const user = getUser() || {};
+	// 未登录时用独立的 anon 键，不回落到旧版共用键，避免读到历史残留
+	return user.id ? `${PERSON_COLORS_KEY}_${user.id}` : `${PERSON_COLORS_KEY}_anon`;
+}
 
 /** 读取本地保存的人物配色覆盖（person id → color） */
 function getPersonColorOverrides() {
 	try {
-		const saved = uni.getStorageSync(PERSON_COLORS_KEY);
+		const saved = uni.getStorageSync(colorsStorageKey());
 		return saved && typeof saved === "object" ? saved : {};
 	} catch (_) {
 		return {};
@@ -56,7 +73,7 @@ export function setPersonColor(personId, color) {
 	const overrides = getPersonColorOverrides();
 	overrides[String(personId)] = color;
 	try {
-		uni.setStorageSync(PERSON_COLORS_KEY, overrides);
+		uni.setStorageSync(colorsStorageKey(), overrides);
 	} catch (_) {
 		// 存储失败时保持默认配色，不影响主流程
 	}
@@ -65,7 +82,7 @@ export function setPersonColor(personId, color) {
 /** 清除全部本地配色覆盖，回到默认色盘 */
 export function clearPersonColors() {
 	try {
-		uni.removeStorageSync(PERSON_COLORS_KEY);
+		uni.removeStorageSync(colorsStorageKey());
 	} catch (_) {
 		// 忽略清理失败
 	}

@@ -44,6 +44,7 @@
 <script setup>
 import { ref, watch, computed } from "vue";
 import { getTheme } from "@/store/theme.js";
+import { getUser } from "@/store/auth.js";
 import { generateTipsByMonthData } from "@/api/ai.js";
 import AppIcon from "@/components/app-icon/index.vue";
 
@@ -54,6 +55,16 @@ function unwrapMonthData(md) {
 }
 
 const TIPS_CACHE_KEY = "ai_tips_cache";
+
+/**
+ * 缓存按账号分键：示例提示是根据当前账号的月份数据生成的，
+ * 共用一份会在同一台设备换账号时把上一个人的记录当成提示显示出来。
+ */
+function tipsCacheKey() {
+	const user = getUser() || {};
+	// 未登录时用独立 anon 键，不回落到旧版共用键
+	return user.id ? `${TIPS_CACHE_KEY}_${user.id}` : `${TIPS_CACHE_KEY}_anon`;
+}
 
 function todayKey() {
 	const t = new Date();
@@ -67,7 +78,7 @@ function monthKey() {
 
 function getCache() {
 	try {
-		const raw = uni.getStorageSync(TIPS_CACHE_KEY);
+		const raw = uni.getStorageSync(tipsCacheKey());
 		return raw ? JSON.parse(raw) : null;
 	} catch (_) {
 		return null;
@@ -77,7 +88,7 @@ function getCache() {
 function setCache(tips) {
 	try {
 		uni.setStorageSync(
-			TIPS_CACHE_KEY,
+			tipsCacheKey(),
 			JSON.stringify({
 				generatedAt: todayKey(),
 				month: monthKey(),
