@@ -13,7 +13,7 @@
 | 开发工具 | HBuilderX（无 package.json / 无 CLI 构建） |
 | 语言 | JavaScript (ES6+)，国际化 zh-Hans |
 | 后端 | REST API `http://112.124.7.78:8085`（见 `api/config.js`） |
-| 图标 | Remix Icon v4.6.0（`static/fonts/remixicon.woff2`） |
+| 图标 | Remix Icon 4.6.0，字形走 CDN（`utils/icon-font.js`），类名子集见 `styles/icons.css` |
 | 语音 | 微信同声传译插件 WechatSI 0.3.5（仅微信小程序支持） |
 
 ## 项目结构
@@ -29,7 +29,7 @@ calendar/
 │   ├── person-color/index.vue   # 人物颜色：按人物选配色 + 恢复默认（仅本机生效）
 │   └── weekly-meal/index.vue    # 本周餐计划：7 天 × 4 餐次 + 原材料清单
 ├── components/
-│   ├── app-icon/index.vue       # Remix Icon 封装（ICON_MAP 映射）
+│   ├── app-icon/index.vue       # 图标组件（唯一入口）：语义名 → ri-* 类，支持 rpx/px
 │   ├── date-detail-modal/       # 日期详情弹窗：状态切换 + 事件增删改 + 人物选择 + 类型专属表单调度
 │   ├── exercise-form/           # 运动（健身房）录入表单：动作联想（含上次训练数据）+ 按 tracking_type 切换次数/计时/有氧三形态，校验后 emit submit
 │   ├── ai-input-modal/          # AI 文字输入、示例提示、解析结果确认
@@ -57,12 +57,16 @@ calendar/
 │   ├── exercise.js              # 健身组明细汇总文本
 │   ├── app-version.js           # 读 version.json，提供版本号唯一来源
 │   ├── app-update.js            # App 热更新：检查/下载/安装/重启 + 失败次数保护
-│   └── page-head.js             # usePageHeadStyle：custom 导航栏的状态栏/胶囊适配
+│   ├── page-head.js             # usePageHeadStyle：custom 导航栏的状态栏/胶囊适配
+│   ├── icons.js                 # 图标映射：语义名 → Remix Icon 图标名（唯一来源）
+│   └── icon-font.js             # 图标字体加载：Web 注入 @font-face / 小程序 loadFontFace
+├── styles/
+│   └── icons.css                # 图标子集样式（类名 → 码点，脚本生成，勿手改）
 ├── scripts/
 │   ├── release-h5.sh            # H5 发版：构建/上传/备份/切换/健康检查
-│   └── release-app.sh           # App 发版：版本自增/上传 wgt 或 apk/登记发布记录
-├── static/fonts/                # remixicon.css + woff2 字体
-├── App.vue                      # 启动登录检查 + 延迟触发更新检查 + 全局 CSS 变量与主题类
+│   ├── release-app.sh           # App 发版：版本自增/上传 wgt 或 apk/登记发布记录
+│   └── gen-icon-css.py          # 生成 styles/icons.css（改 utils/icons.js 后必跑）
+├── App.vue                      # 启动登录检查 + 图标字体注册 + 延迟触发更新检查 + 全局 CSS 变量与主题类
 ├── main.js                      # Vue 实例化
 ├── pages.json                   # 页面路由（首项为 login，其余页面 custom 导航栏）
 ├── manifest.json                # 应用配置与版本号（发版时自动 patch+1）
@@ -179,7 +183,7 @@ App.vue (onLaunch 检查登录态)
 1. **单位优先用 rpx**，750rpx = 屏幕宽度，适配不同尺寸屏幕。仅在边框等需固定像素的场景用 px
 2. **颜色优先用 CSS 变量**（`var(--theme-primary)`、`var(--text-primary)` 等）和 `uni.scss` 变量，不硬编码色值
 3. **避免深层选择器嵌套**，最多 3 层；小程序端 `*` 选择器支持有限
-4. **字体使用系统默认栈**，不引入外部字体文件（小程序包体积限制；remixicon 是图标字体，属例外）
+4. **字体使用系统默认栈**，不引入外部字体文件（小程序包体积限制）。图标字体是唯一例外，且走 CDN 不打包（见 Notes 的图标系统）
 5. 全局公共样式写在 `App.vue` 的 `<style>` 中（不要 scoped）
 
 ### 页面 & 组件规范
@@ -228,7 +232,14 @@ App.vue (onLaunch 检查登录态)
 - **版本号**: `version.json` 是唯一版本来源（页面展示、热更新判断都读它），`manifest.json` 与之保持同步。`scripts/release-h5.sh` 与 `scripts/release-app.sh` 都会自动 patch+1；不要在页面里硬编码版本号
 - **appid**: 微信小程序 appid 为 `wx91ec11812be402b2`，已配置在 manifest.json，切换环境时注意检查
 - **后端地址**: 统一在 `api/config.js` 修改 `API_BASE`（当前为生产 IP），本地开发改用注释中的地址
-- **图标系统**: 使用 Remix Icon v4.6.0，通过 `components/app-icon` 组件封装（`ICON_MAP` 映射），禁止引入 emoji 或自定义 SVG；新增图标先在 ICON_MAP 中注册
+- **图标系统**: 统一用 Remix Icon 4.6.0，**字形走 CDN，不进包**
+  - 页面只写语义名：`<app-icon name="eat" :size="38" color="#fff" />`。`name` 的合法值在 `utils/icons.js` 的 `ICON_MAP`，**禁止直接写 `ri-*` 类名、禁止 emoji、禁止自定义 SVG**
+  - 三件套分工：`utils/icons.js`（语义名 → 图标名）/ `styles/icons.css`（类名 → 码点，脚本生成）/ `utils/icon-font.js`（字体加载）
+  - **新增图标**：① `utils/icons.js` 加映射（图标名去 remixicon.com 查，用 `-line` 线形）→ ② 跑 `python3 scripts/gen-icon-css.py` 重新生成 `styles/icons.css` → ③ 页面直接用语义名。少跑第 ② 步图标会是空白（类名没有码点）
+  - 字体加载：H5/App 由 `installIconFont()` 注入 `@font-face`（App.vue onLaunch 调用）；微信小程序 WXSS 不支持网络字体，改用 `uni.loadFontFace({ global: true })`
+  - **小程序需要把字体域名 `cdn.bootcdn.net` 加进后台的「downloadFile 合法域名」**，否则图标全部空白。国内不要用 jsDelivr（不可达）；BootCDN / staticfile / baomitu 均可用
+  - 尺寸：`size` 默认单位 rpx；px 布局的页面（登录页）传 `unit="px"`。要跟随 CSS 变量时 `color="currentColor"`，由外层 class 决定颜色
+  - 换图标库只改这三处，页面不用动
 - **黑夜模式**: 通过 CSS 自定义属性 `var(--bg)` 等实现，主题状态存于 `uni.storage`（`app_theme`），未手动选择时跟随系统
 - **资料主题**: 按用户性别（男/女/未设置）切换 `theme-male` / `theme-female` / `theme-neutral`，页面 `onShow` 时重新读取
 - **人物体系**: 前端主键统一为数据库 `user.id`；"共同"固定 `both`；绑定关系仅 `active` 状态进入人物列表；展示优先使用 `identity_tag`
