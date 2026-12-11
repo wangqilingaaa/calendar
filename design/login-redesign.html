@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>登录页重构 · 设计稿</title>
+<style>
+  :root {
+    --theme-primary: #9389de;
+    --theme-primary-strong: #8479d2;
+    --theme-secondary: #95afe4;
+    --theme-ring: rgba(147, 137, 222, 0.18);
+    --theme-soft: rgba(147, 137, 222, 0.08);
+
+    --bg: #ffffff;
+    --page-top: #faf8fd;
+    --page-mid: #f5f2fa;
+    --page-bottom: #fcfbfe;
+    --text-primary: #1a1a1a;
+    --text-secondary: #5c5c66;
+    --text-tertiary: #9a9aa5;
+    --field-bg: #f7f6fa;
+    --field-border: #e9e7f0;
+    --field-border-focus: #9389de;
+    --divider: #eceaf2;
+    --danger: #dd524d;
+    --success: #4cd964;
+    --shadow-card: 0 24px 60px rgba(60, 50, 110, 0.10);
+    --shadow-btn: 0 12px 28px rgba(147, 137, 222, 0.28);
+  }
+
+  .dark {
+    --bg: #17151c;
+    --page-top: #17151c;
+    --page-mid: #1d1a24;
+    --page-bottom: #231f2b;
+    --text-primary: #ececf0;
+    --text-secondary: #a9a9b6;
+    --text-tertiary: #7b7b88;
+    --field-bg: #252230;
+    --field-border: #35313f;
+    --field-border-focus: #a69cf0;
+    --divider: #302c39;
+    --theme-ring: rgba(147, 137, 222, 0.28);
+    --theme-soft: rgba(147, 137, 222, 0.14);
+    --shadow-card: 0 24px 60px rgba(0, 0, 0, 0.45);
+    --shadow-btn: 0 12px 28px rgba(110, 100, 190, 0.35);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    background: #efedf5;
+    color: #1a1a1a;
+    min-height: 100vh;
+  }
+
+  /* ============ 顶部演示控制条（不属于设计本身） ============ */
+  .demo-bar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    align-items: center;
+    padding: 10px 20px;
+    background: #1f1d27;
+    color: #d8d6e4;
+    font-size: 13px;
+  }
+  .demo-bar .tag {
+    font-weight: 600;
+    color: #fff;
+    margin-right: 4px;
+  }
+  .demo-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .demo-group > span { color: #8f8da0; }
+  .chip {
+    border: 1px solid #3d394a;
+    background: transparent;
+    color: #c9c7d6;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .chip.on {
+    background: #9389de;
+    border-color: #9389de;
+    color: #fff;
+  }
+
+  /* ============ 舞台 ============ */
+  .stage {
+    display: flex;
+    justify-content: center;
+    padding: 28px 20px 60px;
+  }
+
+  .screen {
+    width: 100%;
+    max-width: 1120px;
+    background: linear-gradient(180deg, var(--page-top) 0%, var(--page-mid) 38%, var(--page-bottom) 100%);
+    color: var(--text-primary);
+    transition: background .25s, color .25s;
+    display: flex;
+    overflow: hidden;
+    position: relative;
+  }
+  .screen.mode-phone {
+    max-width: 390px;
+    min-height: 780px;
+    border-radius: 40px;
+    box-shadow: 0 20px 70px rgba(30, 25, 60, .28);
+    border: 8px solid #1b1922;
+  }
+  .screen.mode-desktop {
+    min-height: 700px;
+    border-radius: 20px;
+    box-shadow: 0 20px 70px rgba(30, 25, 60, .18);
+  }
+
+  /* ============ 品牌区（仅宽屏） ============ */
+  .brand {
+    display: none;
+    flex: 1 1 46%;
+    padding: 72px 56px;
+    background:
+      radial-gradient(120% 90% at 10% 0%, rgba(147,137,222,.22) 0%, rgba(147,137,222,0) 60%),
+      radial-gradient(90% 80% at 100% 100%, rgba(149,175,228,.22) 0%, rgba(149,175,228,0) 60%);
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+  }
+  .mode-desktop .brand { display: flex; }
+
+  .brand-logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: .2px;
+  }
+  .logo-mark {
+    width: 40px; height: 40px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary));
+    display: grid;
+    place-items: center;
+    color: #fff;
+    flex: none;
+  }
+  .logo-mark svg { width: 22px; height: 22px; }
+
+  .brand-copy h1 {
+    font-size: 34px;
+    line-height: 1.35;
+    font-weight: 700;
+    margin: 0 0 18px;
+    letter-spacing: .5px;
+  }
+  .brand-copy p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.8;
+    color: var(--text-secondary);
+    max-width: 340px;
+  }
+
+  /* 品牌区插画：迷你日历 */
+  .mini-cal {
+    margin-top: 44px;
+    width: 300px;
+    background: var(--bg);
+    border: 1px solid var(--divider);
+    border-radius: 20px;
+    padding: 20px 22px 22px;
+    box-shadow: var(--shadow-card);
+  }
+  .mini-cal-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .mini-cal-top b { font-size: 15px; font-weight: 600; }
+  .mini-cal-top span { font-size: 12px; color: var(--text-tertiary); }
+  .mini-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 8px 0;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .mini-grid .wk { color: var(--text-tertiary); font-size: 11px; padding-bottom: 4px; }
+  .mini-grid .d {
+    height: 30px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border-radius: 9px;
+  }
+  .mini-grid .d.today { background: var(--theme-soft); color: var(--theme-primary-strong); font-weight: 600; }
+  .dots { display: flex; gap: 3px; height: 4px; }
+  .dots i { width: 4px; height: 4px; border-radius: 50%; display: block; }
+  .dot-a { background: #9389de; }
+  .dot-b { background: #f0ad4e; }
+  .dot-c { background: #4cd964; }
+
+  .brand-foot {
+    font-size: 12px;
+    color: var(--text-tertiary);
+  }
+
+  /* ============ 表单区 ============ */
+  .panel {
+    flex: 1 1 54%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 56px 40px;
+    margin: 0 auto;
+    width: 100%;
+    max-width: 460px;
+  }
+  .mode-phone .panel { padding: 72px 28px 48px; max-width: none; }
+
+  /* 手机端顶部 logo */
+  .panel-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 40px;
+  }
+  .mode-desktop .panel-logo { display: none; }
+  .panel-logo .logo-mark { width: 36px; height: 36px; border-radius: 11px; }
+  .panel-logo span { font-size: 15px; font-weight: 600; }
+
+  .title {
+    font-size: 28px;
+    font-weight: 700;
+    margin: 0 0 8px;
+    letter-spacing: .3px;
+  }
+  .mode-phone .title { font-size: 26px; }
+  .subtitle {
+    margin: 0 0 32px;
+    font-size: 14px;
+    color: var(--text-secondary);
+  }
+
+  /* 登录 / 注册 分段切换 */
+  .seg {
+    display: flex;
+    padding: 4px;
+    background: var(--field-bg);
+    border-radius: 14px;
+    margin-bottom: 28px;
+    position: relative;
+  }
+  .seg button {
+    flex: 1;
+    border: 0;
+    background: transparent;
+    padding: 10px 0;
+    font-size: 14px;
+    font-family: inherit;
+    color: var(--text-secondary);
+    border-radius: 10px;
+    cursor: pointer;
+    font-weight: 500;
+    transition: all .18s;
+  }
+  .seg button.on {
+    background: var(--bg);
+    color: var(--theme-primary-strong);
+    font-weight: 600;
+    box-shadow: 0 2px 8px rgba(60, 50, 110, .08);
+  }
+
+  /* 表单字段 */
+  .field { margin-bottom: 18px; }
+  .field label {
+    display: block;
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+    font-weight: 500;
+  }
+  .control {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .control input {
+    width: 100%;
+    height: 50px;
+    padding: 0 16px;
+    font-size: 15px;
+    font-family: inherit;
+    color: var(--text-primary);
+    background: var(--field-bg);
+    border: 1.5px solid var(--field-border);
+    border-radius: 14px;
+    outline: none;
+    transition: border-color .18s, background .18s, box-shadow .18s;
+  }
+  .control input::placeholder { color: var(--text-tertiary); }
+  .control input:focus {
+    background: var(--bg);
+    border-color: var(--field-border-focus);
+    box-shadow: 0 0 0 4px var(--theme-ring);
+  }
+  .control.has-suffix input { padding-right: 46px; }
+
+  .suffix-btn {
+    position: absolute;
+    right: 8px;
+    width: 34px; height: 34px;
+    border: 0;
+    background: transparent;
+    border-radius: 9px;
+    color: var(--text-tertiary);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+  .suffix-btn:hover { color: var(--theme-primary-strong); background: var(--theme-soft); }
+  .suffix-btn svg { width: 20px; height: 20px; }
+
+  /* 错误态 */
+  .field.error .control input {
+    border-color: var(--danger);
+    background: var(--bg);
+  }
+  .field.error .control input:focus { box-shadow: 0 0 0 4px rgba(221, 82, 77, .16); }
+  .err-msg {
+    display: none;
+    margin-top: 7px;
+    font-size: 12.5px;
+    color: var(--danger);
+    align-items: center;
+    gap: 5px;
+  }
+  .field.error .err-msg { display: flex; }
+  .err-msg svg { width: 14px; height: 14px; flex: none; }
+
+  /* 记住我 / 忘记密码 */
+  .row-between {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 4px 0 26px;
+    font-size: 13px;
+  }
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+  }
+  .check input { position: absolute; opacity: 0; pointer-events: none; }
+  .check .box {
+    width: 18px; height: 18px;
+    border-radius: 6px;
+    border: 1.5px solid var(--field-border);
+    background: var(--field-bg);
+    display: grid;
+    place-items: center;
+    transition: all .15s;
+  }
+  .check .box svg { width: 12px; height: 12px; color: #fff; opacity: 0; }
+  .check input:checked + .box {
+    background: var(--theme-primary);
+    border-color: var(--theme-primary);
+  }
+  .check input:checked + .box svg { opacity: 1; }
+  .link {
+    color: var(--theme-primary-strong);
+    text-decoration: none;
+    cursor: pointer;
+    background: none;
+    border: 0;
+    font-family: inherit;
+    font-size: 13px;
+    padding: 0;
+  }
+  .link:hover { text-decoration: underline; }
+
+  /* 主按钮 */
+  .btn-primary {
+    width: 100%;
+    height: 52px;
+    border: 0;
+    border-radius: 16px;
+    background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary));
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+    font-family: inherit;
+    letter-spacing: 1px;
+    cursor: pointer;
+    box-shadow: var(--shadow-btn);
+    transition: transform .12s, opacity .15s, box-shadow .15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .btn-primary:hover { opacity: .94; }
+  .btn-primary:active { transform: translateY(1px) scale(.99); }
+  .btn-primary.loading { opacity: .72; cursor: default; }
+  .spinner {
+    width: 17px; height: 17px;
+    border: 2.5px solid rgba(255,255,255,.35);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+    display: none;
+  }
+  .btn-primary.loading .spinner { display: block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 注册：完善资料（可折叠，选填） */
+  .extra { margin: 2px 0 26px; }
+  .extra-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    background: transparent;
+    border: 1.5px dashed var(--field-border);
+    border-radius: 14px;
+    color: var(--text-secondary);
+    font-size: 13.5px;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .extra-toggle small { color: var(--text-tertiary); font-size: 12px; margin-left: 6px; }
+  .extra-toggle .arrow { transition: transform .2s; display: grid; place-items: center; }
+  .extra-toggle .arrow svg { width: 16px; height: 16px; }
+  .extra.open .extra-toggle { border-style: solid; border-color: var(--theme-ring); background: var(--theme-soft); }
+  .extra.open .arrow { transform: rotate(180deg); }
+  .extra-body {
+    display: none;
+    padding: 18px 2px 0;
+  }
+  .extra.open .extra-body { display: block; }
+  .gender-row {
+    display: flex;
+    gap: 10px;
+  }
+  .gender-row button {
+    flex: 1;
+    height: 46px;
+    border-radius: 13px;
+    border: 1.5px solid var(--field-border);
+    background: var(--field-bg);
+    color: var(--text-secondary);
+    font-size: 14px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .gender-row button.on {
+    border-color: var(--theme-primary);
+    background: var(--theme-soft);
+    color: var(--theme-primary-strong);
+    font-weight: 600;
+  }
+  .hint { font-size: 12px; color: var(--text-tertiary); margin-top: 8px; line-height: 1.6; }
+
+  /* 底部条款 */
+  .terms {
+    margin-top: 26px;
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--text-tertiary);
+    text-align: center;
+  }
+  .terms a { color: var(--text-secondary); text-decoration: none; border-bottom: 1px solid var(--divider); }
+
+  /* 密码强度（注册时出现） */
+  .strength { display: none; margin-top: 10px; }
+  .strength.show { display: block; }
+  .strength-bar { display: flex; gap: 6px; }
+  .strength-bar i {
+    flex: 1; height: 4px; border-radius: 4px; background: var(--field-border); transition: background .2s;
+  }
+  .strength[data-level="1"] i:nth-child(-n+1) { background: #f0ad4e; }
+  .strength[data-level="2"] i:nth-child(-n+2) { background: #f0ad4e; }
+  .strength[data-level="3"] i:nth-child(-n+3) { background: var(--success); }
+  .strength[data-level="4"] i { background: var(--success); }
+  .strength-text { font-size: 12px; color: var(--text-tertiary); margin-top: 6px; }
+
+  /* ============ 设计说明 ============ */
+  .notes {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 8px 20px 80px;
+    color: #2b2938;
+  }
+  .notes h2 { font-size: 18px; margin: 0 0 16px; }
+  .notes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 14px;
+  }
+  .note {
+    background: #fff;
+    border-radius: 14px;
+    padding: 18px 20px;
+    border: 1px solid #e4e1ee;
+  }
+  .note h3 { margin: 0 0 8px; font-size: 14px; }
+  .note p { margin: 0; font-size: 13px; line-height: 1.75; color: #55556a; }
+  .note .del { color: #dd524d; font-weight: 600; }
+  .note .add { color: #2f9e5b; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<!-- ======= 演示控制条（仅用于预览，不是设计内容） ======= -->
+<div class="demo-bar">
+  <span class="tag">设计稿预览</span>
+  <div class="demo-group" data-group="mode">
+    <span>表单</span>
+    <button class="chip on" data-mode="login">登录</button>
+    <button class="chip" data-mode="register">注册</button>
+  </div>
+  <div class="demo-group" data-group="view">
+    <span>视口</span>
+    <button class="chip on" data-view="phone">手机</button>
+    <button class="chip" data-view="desktop">宽屏</button>
+  </div>
+  <div class="demo-group">
+    <span>主题</span>
+    <button class="chip" id="toggleDark">深色</button>
+  </div>
+  <div class="demo-group">
+    <span>状态</span>
+    <button class="chip" id="toggleErr">错误提示</button>
+    <button class="chip" id="toggleLoading">提交中</button>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="screen mode-phone" id="screen">
+
+    <!-- ======= 宽屏左侧品牌区 ======= -->
+    <aside class="brand">
+      <div class="brand-logo">
+        <div class="logo-mark">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="17" rx="4"/><path d="M3 9h18M8 2v4M16 2v4"/>
+          </svg>
+        </div>
+        <span>日历日记</span>
+      </div>
+
+      <div>
+        <div class="brand-copy">
+          <h1>把两个人的<br/>日常，记在同一天里</h1>
+          <p>每天的小事、身体的变化、这一周吃什么——都留在同一张日历上。</p>
+        </div>
+
+        <div class="mini-cal">
+          <div class="mini-cal-top">
+            <b>12 月</b>
+            <span>本月已记录 26 天</span>
+          </div>
+          <div class="mini-grid">
+            <span class="wk">一</span><span class="wk">二</span><span class="wk">三</span>
+            <span class="wk">四</span><span class="wk">五</span><span class="wk">六</span><span class="wk">日</span>
+            <span class="d">1</span><span class="d">2</span><span class="d">3</span><span class="d">4</span>
+            <span class="d">5</span><span class="d">6</span><span class="d">7</span>
+            <span class="d">8</span><span class="d">9</span><span class="d">10</span>
+            <span class="d">11<i class="dots"><i class="dot-a"></i><i class="dot-b"></i></i></span>
+            <span class="d">12<i class="dots"><i class="dot-c"></i></i></span>
+            <span class="d">13</span>
+            <span class="d today">14<i class="dots"><i class="dot-a"></i><i class="dot-c"></i></i></span>
+            <span class="d">15</span><span class="d">16</span><span class="d">17</span><span class="d">18</span>
+            <span class="d">19</span><span class="d">20</span><span class="d">21</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="brand-foot">记录 · 同步 · 只属于你们两个人</div>
+    </aside>
+
+    <!-- ======= 表单区 ======= -->
+    <main class="panel">
+      <div class="panel-logo">
+        <div class="logo-mark">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="17" rx="4"/><path d="M3 9h18M8 2v4M16 2v4"/>
+          </svg>
+        </div>
+        <span>日历日记</span>
+      </div>
+
+      <h1 class="title" id="title">欢迎回来</h1>
+      <p class="subtitle" id="subtitle">登录后继续你们的记录</p>
+
+      <div class="seg" id="seg">
+        <button class="on" data-mode="login">登录</button>
+        <button data-mode="register">注册</button>
+      </div>
+
+      <form id="form" onsubmit="return false">
+        <div class="field" id="fUser">
+          <label for="username">用户名</label>
+          <div class="control">
+            <input id="username" type="text" autocomplete="username" placeholder="请输入用户名" maxlength="20" />
+          </div>
+          <div class="err-msg">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.4v.2"/></svg>
+            <span>用户名或密码不正确</span>
+          </div>
+        </div>
+
+        <div class="field" id="fPwd">
+          <label for="password">密码</label>
+          <div class="control has-suffix">
+            <input id="password" type="password" autocomplete="current-password" placeholder="请输入密码" maxlength="20" />
+            <button type="button" class="suffix-btn" id="eyeBtn" aria-label="显示密码">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>
+              </svg>
+            </button>
+          </div>
+          <div class="err-msg">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.4v.2"/></svg>
+            <span>密码至少 6 位</span>
+          </div>
+          <div class="strength" id="strength">
+            <div class="strength-bar"><i></i><i></i><i></i><i></i></div>
+            <div class="strength-text" id="strengthText">密码强度：弱</div>
+          </div>
+        </div>
+
+        <!-- 仅注册：确认密码 -->
+        <div class="field" id="fPwd2" style="display:none">
+          <label for="password2">确认密码</label>
+          <div class="control has-suffix">
+            <input id="password2" type="password" autocomplete="new-password" placeholder="再输入一次密码" maxlength="20" />
+            <button type="button" class="suffix-btn" data-eye aria-label="显示密码">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>
+              </svg>
+            </button>
+          </div>
+          <div class="err-msg">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.4v.2"/></svg>
+            <span>两次输入的密码不一致</span>
+          </div>
+        </div>
+
+        <!-- 仅登录：记住我 / 忘记密码 -->
+        <div class="row-between" id="loginRow">
+          <label class="check">
+            <input type="checkbox" checked />
+            <span class="box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+            </span>
+            <span>记住我</span>
+          </label>
+          <button type="button" class="link">忘记密码？</button>
+        </div>
+
+        <!-- 仅注册：完善资料（选填，可折叠） -->
+        <div class="extra" id="extra">
+          <button type="button" class="extra-toggle" id="extraToggle">
+            <span>完善资料<small>选填</small></span>
+            <span class="arrow">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+            </span>
+          </button>
+          <div class="extra-body">
+            <div class="field">
+              <label for="identityTag">身份标签</label>
+              <div class="control">
+                <input id="identityTag" type="text" placeholder="例如：老公 / 老婆 / 晓杰" maxlength="20" />
+              </div>
+              <div class="hint">显示在日历和统计里，之后随时可以在「我的」里改。</div>
+            </div>
+            <div class="field" style="margin-bottom:0">
+              <label>性别</label>
+              <div class="gender-row" id="genderRow">
+                <button type="button" data-gender="男">男</button>
+                <button type="button" data-gender="女">女</button>
+              </div>
+              <div class="hint">用于界面配色，也可以不选。</div>
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-primary" id="submit">
+          <span class="spinner"></span>
+          <span id="submitText">登录</span>
+        </button>
+      </form>
+
+      <div class="terms">
+        继续即表示同意 <a href="javascript:void(0)">服务条款</a> 与 <a href="javascript:void(0)">隐私政策</a>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- ======= 设计说明 ======= -->
+<section class="notes">
+  <h2>设计说明</h2>
+  <div class="notes-grid">
+    <div class="note">
+      <h3><span class="del">去掉</span> 微信一键登录</h3>
+      <p>现有按钮不是真的微信登录：它拿 <code>uni.login</code> 的 code 当用户名/密码直接调登录接口，只在小程序里成立。既然不再兼容小程序，这个入口留着是误导，直接移除。App 端若以后要接微信开放平台，再作为独立入口加回。</p>
+    </div>
+    <div class="note">
+      <h3><span class="add">新增</span> 分段切换</h3>
+      <p>登录/注册从底部一行文字链接提到顶部胶囊 Tab，切换时标题与副标题一起变。原来的「没有账号？去注册」需要用户读完表单再往下找。</p>
+    </div>
+    <div class="note">
+      <h3><span class="add">新增</span> 密码显隐 + 回车提交</h3>
+      <p>小程序的 <code>&lt;input :password&gt;</code> 没有眼睛按钮。Web 端改用原生 <code>type</code> 切换，眼睛可点；整表单包 <code>&lt;form&gt;</code>，回车直接提交，密码管理器也能正确填充。</p>
+    </div>
+    <div class="note">
+      <h3><span class="add">新增</span> 确认密码 + 强度条</h3>
+      <p>注册原来只有一个密码框，填错没有第二次机会。注册态补确认密码和四段强度条（仅注册时出现）。</p>
+    </div>
+    <div class="note">
+      <h3><span class="add">调整</span> 身份标签 / 性别收进折叠区</h3>
+      <p>这两个是选填项，原来直接占掉首屏两行。改成「完善资料 · 选填」虚线折叠区，默认收起，注册流程只看到账号密码两件事。</p>
+    </div>
+    <div class="note">
+      <h3><span class="add">新增</span> 宽屏双栏</h3>
+      <p>手机端是单列；≥ 900px 切左右双栏，左边品牌语 + 迷你日历插画（用你们首页同款的人物色点），右边表单固定 460px 宽居中。</p>
+    </div>
+    <div class="note">
+      <h3><span class="add">新增</span> 内联错误提示</h3>
+      <p>原来校验失败走 <code>uni.showToast</code>，提示完就消失、看不出是哪个字段。改成字段下方红字常驻 + 输入框红边，聚焦时红圈。</p>
+    </div>
+    <div class="note">
+      <h3>待你确认</h3>
+      <p>①「忘记密码」后端目前没有重置接口，先留入口占位还是先不加？②服务条款/隐私政策有没有现成页面？③注册是否要邮箱/手机号，还是保持纯用户名？</p>
+    </div>
+  </div>
+</section>
+
+<script>
+  const screen = document.getElementById('screen');
+  const title = document.getElementById('title');
+  const subtitle = document.getElementById('subtitle');
+  const submitText = document.getElementById('submitText');
+  const loginRow = document.getElementById('loginRow');
+  const extra = document.getElementById('extra');
+  const fPwd2 = document.getElementById('fPwd2');
+  const strength = document.getElementById('strength');
+  const pwd = document.getElementById('password');
+  let mode = 'login';
+
+  function setMode(m) {
+    mode = m;
+    const isReg = m === 'register';
+    title.textContent = isReg ? '创建账号' : '欢迎回来';
+    subtitle.textContent = isReg ? '两步就能开始记录' : '登录后继续你们的记录';
+    submitText.textContent = isReg ? '注册并登录' : '登录';
+    loginRow.style.display = isReg ? 'none' : 'flex';
+    extra.style.display = isReg ? 'block' : 'none';
+    fPwd2.style.display = isReg ? 'block' : 'none';
+    pwd.autocomplete = isReg ? 'new-password' : 'current-password';
+    if (!isReg) { extra.classList.remove('open'); strength.classList.remove('show'); }
+    document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+    document.querySelectorAll('[data-group="mode"] .chip').forEach(c => c.classList.toggle('on', c.dataset.mode === m));
+    document.getElementById('fUser').classList.remove('error');
+    document.getElementById('fPwd').classList.remove('error');
+  }
+
+  document.querySelectorAll('#seg button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  document.querySelectorAll('[data-group="mode"] .chip').forEach(c => c.addEventListener('click', () => setMode(c.dataset.mode)));
+
+  document.querySelectorAll('[data-group="view"] .chip').forEach(c => c.addEventListener('click', () => {
+    document.querySelectorAll('[data-group="view"] .chip').forEach(x => x.classList.toggle('on', x === c));
+    screen.classList.toggle('mode-phone', c.dataset.view === 'phone');
+    screen.classList.toggle('mode-desktop', c.dataset.view === 'desktop');
+  }));
+
+  document.getElementById('toggleDark').addEventListener('click', e => {
+    const on = screen.classList.toggle('dark');
+    e.target.classList.toggle('on', on);
+  });
+
+  document.getElementById('toggleErr').addEventListener('click', e => {
+    const on = e.target.classList.toggle('on');
+    document.getElementById('fUser').classList.toggle('error', on);
+    document.getElementById('fPwd').classList.toggle('error', on);
+    if (mode === 'register') document.getElementById('fPwd2').classList.toggle('error', on);
+  });
+
+  document.getElementById('toggleLoading').addEventListener('click', e => {
+    const on = e.target.classList.toggle('on');
+    document.getElementById('submit').classList.toggle('loading', on);
+  });
+
+  document.getElementById('extraToggle').addEventListener('click', () => extra.classList.toggle('open'));
+
+  document.querySelectorAll('#genderRow button').forEach(b => b.addEventListener('click', () => {
+    const was = b.classList.contains('on');
+    document.querySelectorAll('#genderRow button').forEach(x => x.classList.remove('on'));
+    if (!was) b.classList.add('on');
+  }));
+
+  // 密码显隐
+  function bindEye(btn, input) {
+    btn.addEventListener('click', () => {
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.style.color = show ? 'var(--theme-primary-strong)' : '';
+    });
+  }
+  bindEye(document.getElementById('eyeBtn'), pwd);
+  document.querySelectorAll('[data-eye]').forEach(b => bindEye(b, document.getElementById('password2')));
+
+  // 密码强度（仅注册态）
+  // 初始状态：登录态下隐藏注册专属区块
+  setMode('login');
+
+  // 预览用：?mode=register&view=desktop&dark=1&err=1&loading=1
+  const q = new URLSearchParams(location.search);
+  if (q.get('mode') === 'register') setMode('register');
+  if (q.get('view') === 'desktop') {
+    document.querySelector('[data-view="desktop"]').click();
+  }
+  if (q.get('dark')) document.getElementById('toggleDark').click();
+  if (q.get('err')) document.getElementById('toggleErr').click();
+  if (q.get('loading')) document.getElementById('toggleLoading').click();
+  if (q.get('open')) extra.classList.add('open');
+
+  pwd.addEventListener('input', () => {
+    if (mode !== 'register') { strength.classList.remove('show'); return; }
+    const v = pwd.value;
+    strength.classList.toggle('show', v.length > 0);
+    let s = 0;
+    if (v.length >= 6) s++;
+    if (v.length >= 10) s++;
+    if (/[A-Za-z]/.test(v) && /\d/.test(v)) s++;
+    if (/[^A-Za-z0-9]/.test(v)) s++;
+    strength.dataset.level = Math.max(1, s);
+    document.getElementById('strengthText').textContent =
+      '密码强度：' + ['', '弱', '中', '良好', '强'][Math.max(1, s)];
+  });
+</script>
+</body>
+</html>

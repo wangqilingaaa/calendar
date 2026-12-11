@@ -1,0 +1,68 @@
+/**
+ * Remix Icon 4.6.0 子集样式 —— 由 scripts/gen-icon-css.py 生成，不要手改
+ *
+ * 只包含 utils/icons.js 里用到的字形，码点与字体版本绑定；
+ * 字体本体从 CDN 加载（见 utils/icon-font.js），这里只负责「类名 → 码点」。
+ *
+ * 新增图标：改 utils/icons.js → 重跑脚本 → 页面用语义名，别直接写 ri-* 类。
+ */
+
+.ri-arrow-left-s-line,
+.ri-bar-chart-2-line,
+.ri-book-open-line,
+.ri-cake-3-line,
+.ri-calendar-line,
+.ri-capsule-line,
+.ri-check-line,
+.ri-checkbox-circle-line,
+.ri-close-line,
+.ri-drop-line,
+.ri-edit-line,
+.ri-eye-line,
+.ri-eye-off-line,
+.ri-group-line,
+.ri-heart-line,
+.ri-links-line,
+.ri-mic-line,
+.ri-moon-line,
+.ri-palette-line,
+.ri-pencil-line,
+.ri-restaurant-line,
+.ri-run-line,
+.ri-send-plane-line,
+.ri-sparkling-line,
+.ri-sun-line,
+.ri-user-line,
+.ri-weight-line {
+	font-family: "remixicon";
+	font-style: normal;
+	font-weight: normal;
+}
+
+.ri-arrow-left-s-line:before { content: "\ea64"; }
+.ri-bar-chart-2-line:before { content: "\ea96"; }
+.ri-book-open-line:before { content: "\eadb"; }
+.ri-cake-3-line:before { content: "\eb1b"; }
+.ri-calendar-line:before { content: "\eb27"; }
+.ri-capsule-line:before { content: "\eb37"; }
+.ri-check-line:before { content: "\eb7b"; }
+.ri-checkbox-circle-line:before { content: "\eb81"; }
+.ri-close-line:before { content: "\eb99"; }
+.ri-drop-line:before { content: "\ec6a"; }
+.ri-edit-line:before { content: "\ec86"; }
+.ri-eye-line:before { content: "\ecb5"; }
+.ri-eye-off-line:before { content: "\ecb7"; }
+.ri-group-line:before { content: "\ede3"; }
+.ri-heart-line:before { content: "\ee0f"; }
+.ri-links-line:before { content: "\eeb8"; }
+.ri-mic-line:before { content: "\ef50"; }
+.ri-moon-line:before { content: "\ef75"; }
+.ri-palette-line:before { content: "\efc5"; }
+.ri-pencil-line:before { content: "\efe0"; }
+.ri-restaurant-line:before { content: "\f084"; }
+.ri-run-line:before { content: "\f0a5"; }
+.ri-send-plane-line:before { content: "\f0da"; }
+.ri-sparkling-line:before { content: "\f36d"; }
+.ri-sun-line:before { content: "\f1bf"; }
+.ri-user-line:before { content: "\f264"; }
+.ri-weight-line:before { content: "\f522"; }

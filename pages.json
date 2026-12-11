@@ -3,7 +3,8 @@
 		{
 			"path": "pages/login/index",
 			"style": {
-				"navigationBarTitleText": "日历日记"
+				"navigationBarTitleText": "日历日记",
+				"navigationStyle": "custom"
 			}
 		},
 		{

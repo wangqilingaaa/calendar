@@ -2,10 +2,15 @@
 import { onLaunch } from '@dcloudio/uni-app'
 import { checkAuth } from '@/store/auth.js'
 import { checkForUpdate } from '@/utils/app-update.js'
+import { installIconFont } from '@/utils/icon-font.js'
 
 // App.vue 改成 setup 结构后，应用级生命周期要改用 uni-app 提供的组合式 API，
 // 这样可以保持启动、显示、隐藏时机和原来完全一致。
 onLaunch(() => {
+	// 图标字体走 CDN：Web 注入 @font-face，小程序注册 loadFontFace。
+	// 放在最前面，让首屏渲染时字体已经在路上了。
+	installIconFont()
+
 	// 检查登录态，未登录则跳转登录页
 	if (!checkAuth()) {
 		uni.reLaunch({ url: '/pages/login/index' })
@@ -20,8 +25,8 @@ onLaunch(() => {
 </script>
 
 <style lang="scss">
-/* Lucide 图标库（子集 + Base64 内联，兼容小程序） */
-@import '@/static/fonts/lucide.css';
+/* 图标：类名 → 码点（Remix Icon 子集，字体本体由 utils/icon-font.js 从 CDN 加载） */
+@import '@/styles/icons.css';
 
 /* ====== 全局 CSS 变量（中性主题默认值） ====== */
 page {
