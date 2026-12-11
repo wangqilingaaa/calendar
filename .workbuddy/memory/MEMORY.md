@@ -35,14 +35,13 @@
 - 「记住我」：勾选写 localStorage（uni 持久化），取消只写 sessionStorage（`utils/session.js`）。
 - 微信一键登录已删除（原实现是拿 `uni.login` 的 code 当账号密码调登录接口，只在小程序成立）。
 
-## 图标体系（2026-12-11 重构为 CDN 方案）
-- **全站统一 Remix Icon 4.6.0，字形走 CDN，不进包**（本地 `static/fonts/lucide.css` 那个 23 字形子集已删除）。
-- 三件套：
-  - `utils/icons.js`：语义名 → 图标名（`ICON_MAP`），唯一来源；页面只写 `<app-icon name="eat" />`，不写 `ri-*` 类名。
-  - `styles/icons.css`：类名 → 码点，**脚本生成**（`scripts/gen-icon-css.py`），只含用到的 27 个字形，2KB。
-  - `utils/icon-font.js`：字体加载。H5/App 注入 `@font-face`（`installIconFont()` 由 App.vue onLaunch 调）；
-    微信小程序 WXSS 不支持网络字体，改 `uni.loadFontFace({ global: true })`。
-- **小程序必须把 `cdn.bootcdn.net` 加进后台「downloadFile 合法域名」**，否则图标全空白（未实测，需用户配置）。
-- 新增图标三步：`utils/icons.js` 加映射 → 跑 `python3 scripts/gen-icon-css.py` → 页面用语义名。漏第 2 步图标是空白。
-- `app-icon` 新增 `unit` 属性（默认 rpx；登录页这类 px 布局传 `px`）；要跟随 CSS 变量传 `color="currentColor"`。
-- CDN 实测：`cdn.jsdelivr.net` 不通；BootCDN / staticfile / baomitu 均可用。字体真实路径不带 `fonts/` 子目录。
+## 图标体系（2026-12-11 定稿：脚本裁子集 + Base64 内联）
+- **全站统一 Remix Icon 4.6.0**，`utils/icons.js` 里 27 个语义名 → 图标名，页面只写 `<app-icon name="eat" />`。
+- `styles/icons.css`（脚本 `scripts/gen-icon-css.py` 生成）：`@font-face`（Base64，字体仅 3KB）+ 类名 → 码点，整份 6.5KB。
+- **不要再改成运行时 CDN 字体**：App（app-vue）的页面逻辑跑在独立 JS 运行时里，**没有 `document`**，
+  运行时注入 `@font-face` 在 App 里根本执行不到（1.3.15 就是这么翻车的：H5 正常、App 图标全空）；
+  小程序 WXSS 也不支持网络字体。字体必须写在 CSS 里。
+- 生成脚本从 CDN 下载官方字体再裁剪，CDN 只是**生成时**的来源，客户端不请求它。
+- 新增图标三步：`utils/icons.js` 加映射 → 跑 `python3 scripts/gen-icon-css.py` → 页面用语义名。
+- `app-icon` 有 `unit`（默认 rpx，登录页传 px）和 `color="currentColor"`（跟随 CSS 变量）。
+- 小程序不再需要配 downloadFile 白名单（已不依赖网络字体）。
