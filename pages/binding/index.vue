@@ -12,7 +12,7 @@
 						<text class="bind-name">{{ partnerName(b) }}</text>
 						<text v-if="partnerTag(b)" class="bind-gender-tag">{{ partnerTag(b) }}</text>
 					</view>
-					<text class="bind-date">绑定于 {{ formatDate(b.bound_at) }}</text>
+					<text class="bind-date">绑定于 {{ isoDateOf(b.bound_at) }}</text>
 				</view>
 				<text class="unbind-btn" @tap="handleUnbind(b)">解绑</text>
 			</view>
@@ -74,18 +74,17 @@
 import { ref, computed } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { getUser } from "@/store/auth.js";
-import { getTheme } from "@/store/theme.js";
-import { getCurrentProfileThemeClass } from "@/store/profile-theme.js";
-import PageHeader from "@/components/page-header/index.vue";
+import { usePageTheme } from "@/composables/use-page-theme.js";
+import PageHeader from "@/components/common/page-header/index.vue";
 import {
 	getBindings,
 	applyBinding,
 	acceptBinding,
 	unbindBinding,
 } from "@/api/binding.js";
+import { isoDateOf } from "@/utils/date.js";
 
-const isDark = ref(getTheme() === "dark");
-const pageThemeClass = ref(getCurrentProfileThemeClass());
+const { isDark, pageThemeClass } = usePageTheme();
 
 const userId = (getUser() || {}).id || 0;
 
@@ -121,11 +120,6 @@ function partnerTag(b) {
 	return [tag, gender].filter(Boolean).join(" ");
 }
 
-function formatDate(d) {
-	if (!d) return "";
-	return d.substring(0, 10);
-}
-
 /* ---- 数据加载 ---- */
 async function loadBindings() {
 	try {
@@ -138,8 +132,6 @@ async function loadBindings() {
 
 // onShow 覆盖首次进入与从其他页面返回的场景（例如修改身份标签后回到本页）
 onShow(() => {
-	isDark.value = getTheme() === "dark";
-	pageThemeClass.value = getCurrentProfileThemeClass();
 	loadBindings();
 });
 

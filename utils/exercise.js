@@ -163,6 +163,14 @@ function inferGymSetKind(sets) {
 	return "reps";
 }
 
+/** 训练容量展示：>=1000 显示吨（保留 1 位小数），否则显示整数 kg */
+export function formatVolume(value) {
+	if (!Number.isFinite(value) || value <= 0) return "0";
+	return value >= 1000
+		? `${(value / 1000).toFixed(1)}t`
+		: `${Math.round(value)}kg`;
+}
+
 /** 秒数 → 「45秒 / 90秒 / 2分钟 / 30分钟」，两分钟内用秒更符合计时动作习惯 */
 export function formatGymDuration(totalSeconds) {
 	const seconds = Math.max(Math.round(Number(totalSeconds) || 0), 0);

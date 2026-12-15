@@ -44,24 +44,26 @@
  * 统计页
  *
  * 页面只负责：头部 + 周期选择 + 视图切换 + 取数。
- * 聚合口径统一在 store/stats.js，四个视图组件只做呈现。
+ * 聚合口径统一在 selectors/stats.js，四个视图组件只做呈现。
  */
 import { ref, computed } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { loadPersons } from "@/store/persons.js";
-import {
-	PERIODS,
-	loadStatsData,
-	buildOverview,
-	formatRangeText,
-} from "@/store/stats.js";
-import { getTheme } from "@/store/theme.js";
-import { getCurrentProfileThemeClass } from "@/store/profile-theme.js";
-import PageHeader from "@/components/page-header/index.vue";
-import StatsOverview from "@/components/stats-overview/index.vue";
-import StatsGym from "@/components/stats-gym/index.vue";
-import StatsBody from "@/components/stats-body/index.vue";
-import StatsRecords from "@/components/stats-records/index.vue";
+import { loadStatsData } from "@/store/stats.js";
+import { buildOverview } from "@/selectors/stats.js";
+import { formatRangeText } from "@/utils/date.js";
+import { usePageTheme } from "@/composables/use-page-theme.js";
+import PageHeader from "@/components/common/page-header/index.vue";
+import StatsOverview from "@/components/stats/stats-overview/index.vue";
+import StatsGym from "@/components/stats/stats-gym/index.vue";
+import StatsBody from "@/components/stats/stats-body/index.vue";
+import StatsRecords from "@/components/stats/stats-records/index.vue";
+
+const PERIODS = [
+	{ id: "week", label: "本周" },
+	{ id: "month", label: "本月" },
+	{ id: "lastMonth", label: "上个月" },
+];
 
 const TABS = [
 	{ id: "overview", label: "概览" },
@@ -70,8 +72,7 @@ const TABS = [
 	{ id: "records", label: "记录" },
 ];
 
-const isDark = ref(getTheme() === "dark");
-const pageThemeClass = ref(getCurrentProfileThemeClass());
+const { isDark, pageThemeClass } = usePageTheme();
 const tab = ref("overview");
 const period = ref("week");
 const periodMenuOpen = ref(false);
@@ -103,12 +104,6 @@ const overviewData = computed(() =>
 	),
 );
 
-// 从「我的」页面返回时刷新主题类，保证配色同步到最新资料
-onShow(() => {
-	isDark.value = getTheme() === "dark";
-	pageThemeClass.value = getCurrentProfileThemeClass();
-});
-
 function togglePeriodMenu() {
 	periodMenuOpen.value = !periodMenuOpen.value;
 }
@@ -128,7 +123,7 @@ function goBack() {
 }
 
 // 先拉人物再拉统计，保证分组使用最新人物列表而不是兜底常量
-(async () => {
+async function refreshStats() {
 	persons.value = await loadPersons();
 	const data = await loadStatsData();
 	events.value = data.events;
@@ -136,7 +131,12 @@ function goBack() {
 	activeDays.value = data.activeDays;
 	ranges.value = data.ranges;
 	loaded.value = true;
-})();
+}
+
+// 首次进入与从其他页面返回时都刷新，避免展示旧统计
+onShow(() => {
+	refreshStats();
+});
 </script>
 
 <style lang="scss" scoped>

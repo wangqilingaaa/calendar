@@ -1,15 +1,15 @@
 /**
- * 资料主题管理
+ * 资料主题管理 — 根据当前登录用户的 gender 计算页面主题类（响应式）。
  *
- * 作用：
- * 1. 根据当前登录用户的 gender 计算页面主题类
- * 2. 给页面和弹层提供统一的主题入口，避免每个页面重复写一套判断逻辑
+ * 页面通过 composables/use-page-theme.js 的 usePageTheme() 自动在 onShow 同步，
+ * 组件直接读取 profileThemeClass 即可。
  */
+import { ref } from "vue";
 import { getUser } from "@/store/auth.js";
 
 /**
  * 根据性别值解析主题类。
- * 这里保持映射逻辑足够简单，方便后续继续扩展身份标签 / 会员等级等主题体系。
+ * 保持映射逻辑简单，方便后续继续扩展身份标签 / 会员等级等主题体系。
  */
 export function resolveProfileThemeClass(gender = "") {
 	if (gender === "男") {
@@ -21,11 +21,28 @@ export function resolveProfileThemeClass(gender = "") {
 	return "theme-neutral";
 }
 
+/** 当前资料主题类（响应式） */
+export const profileThemeClass = ref("theme-neutral");
+
 /**
- * 读取当前登录用户的资料，并返回对应的主题类。
- * 页面 onShow 时重新调用，可以保证从“我的”页面修改性别后，其他页面返回时能同步更新主题。
+ * 重新同步资料主题类。
+ * @param {string} [gender] 显式传入性别（用于刚保存资料时立即切换）；
+ *                         不传则读取当前登录用户资料。
  */
-export function getCurrentProfileThemeClass() {
-	const user = getUser() || {};
-	return resolveProfileThemeClass(user.gender || "");
+export function refreshProfileTheme(gender) {
+	let value = gender;
+	if (value === undefined) {
+		const user = getUser() || {};
+		value = user.gender || "";
+	}
+	profileThemeClass.value = resolveProfileThemeClass(value || "");
+	return profileThemeClass.value;
 }
+
+/** 读取当前资料主题类（兼容旧调用；新代码建议直接用 profileThemeClass） */
+export function getCurrentProfileThemeClass() {
+	return profileThemeClass.value;
+}
+
+// 模块加载时先按当前登录用户初始化一次
+refreshProfileTheme();

@@ -1,0 +1,80 @@
+/* 「我的」页各卡片区公用样式（颜色变量 --u-* 由页面根节点继承） */
+.card {
+	margin: 0 32rpx 36rpx;
+	background: var(--u-card);
+	border: 2rpx solid var(--u-border);
+	border-radius: 32rpx;
+	box-shadow: var(--u-shadow);
+	overflow: hidden;
+}
+
+.group-title {
+	display: block;
+	margin: 0 44rpx 14rpx;
+	font-size: 24rpx;
+	color: var(--u-text2);
+}
+
+/* ====== 列表行 ====== */
+.row {
+	display: flex;
+	align-items: center;
+	min-height: 104rpx;
+	padding: 0 32rpx;
+}
+
+.row:active {
+	background: var(--u-line);
+}
+
+.row-icon {
+	width: 42rpx;
+	height: 42rpx;
+	flex: none;
+	margin-right: 24rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.row-label {
+	flex: 1;
+	font-size: 30rpx;
+	color: var(--u-text);
+}
+
+.row-value {
+	font-size: 27rpx;
+	color: var(--u-text2);
+	max-width: 320rpx;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.row-badge {
+	min-width: 36rpx;
+	height: 36rpx;
+	line-height: 36rpx;
+	padding: 0 10rpx;
+	margin-left: 12rpx;
+	border-radius: 999rpx;
+	background: #ff3b30;
+	color: #fff;
+	font-size: 21rpx;
+	font-weight: 600;
+	text-align: center;
+}
+
+.row-arrow {
+	margin-left: 12rpx;
+	font-size: 34rpx;
+	line-height: 1;
+	color: var(--u-text3);
+}
+
+.row-divider {
+	height: 2rpx;
+	margin-left: 98rpx;
+	background: var(--u-line);
+}

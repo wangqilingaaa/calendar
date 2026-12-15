@@ -4,112 +4,42 @@
  * 约定：
  * - 后端统一响应 { code: 0, message: "success", data: ... }
  * - code !== 0 视为业务错误，抛出异常
- * - code === 401 视为 token 过期/无效，自动清理登录态并跳转登录页
- * - 自动从 storage 注入 Authorization: Bearer <token>
+ * - HTTP 401 或业务码 401 交给注入的 onUnauthorized 处理（清登录态 / 跳转由 store/auth.js 负责）
+ * - Token 通过注入的 getToken 获取，本模块不直接读写存储、不跳转页面
  */
 import { API_BASE } from "./config.js";
-import {
-	sessionGet,
-	sessionSet,
-	sessionRemove,
-	SESSION_TOKEN_KEY,
-	SESSION_USER_KEY,
-} from "@/utils/session.js";
 
-const STORAGE_TOKEN_KEY = "auth_token";
-const STORAGE_USER_KEY = "auth_user";
-
-/** 与后端约定的 token 过期/无效状态码，若后端使用其他值请修改此处 */
 const UNAUTHORIZED_CODE = 401;
 
-/** 防止并发 401 请求时重复提示和跳转 */
-let isRedirectingToLogin = false;
+let tokenProvider = () => "";
+let unauthorizedHandler = null;
 
 /**
- * 获取存储的 token。
- * 会话级（未勾选「记住我」）优先，保证两类登录态同时存在时取到的是本次会话的那份。
+ * 注入鉴权依赖（由 store/auth.js 在模块加载时调用）。
+ * @param {object} options
+ * @param {() => string} [options.getToken] 返回当前 token
+ * @param {() => void} [options.onUnauthorized] 收到 401 时的统一处理
  */
-function getToken() {
-	const sessionToken = sessionGet(SESSION_TOKEN_KEY);
-	if (sessionToken) return sessionToken;
+export function configureRequest(options = {}) {
+	if (typeof options.getToken === "function") {
+		tokenProvider = options.getToken;
+	}
+	if (typeof options.onUnauthorized === "function") {
+		unauthorizedHandler = options.onUnauthorized;
+	}
+}
+
+function getAuthToken() {
 	try {
-		return uni.getStorageSync(STORAGE_TOKEN_KEY) || "";
+		return tokenProvider() || "";
 	} catch (_) {
 		return "";
 	}
 }
 
 /**
- * 保存 token。
- * @param {string} token
- * @param {boolean} [remember=true] false 时只写 sessionStorage，关闭应用/标签页即失效
- */
-export function saveToken(token, remember = true) {
-	if (remember) {
-		sessionRemove(SESSION_TOKEN_KEY);
-		uni.setStorageSync(STORAGE_TOKEN_KEY, token);
-		return;
-	}
-	// sessionStorage 不可用时退回持久化，避免登录后立刻丢登录态
-	if (sessionSet(SESSION_TOKEN_KEY, token)) {
-		try {
-			uni.removeStorageSync(STORAGE_TOKEN_KEY);
-		} catch (_) {
-			/* ignore */
-		}
-		return;
-	}
-	uni.setStorageSync(STORAGE_TOKEN_KEY, token);
-}
-
-/** 清除 token（两种存储都清） */
-export function clearToken() {
-	sessionRemove(SESSION_TOKEN_KEY);
-	try {
-		uni.removeStorageSync(STORAGE_TOKEN_KEY);
-	} catch (_) {
-		/* ignore */
-	}
-}
-
-/** 是否已登录 */
-export function isLoggedIn() {
-	return !!getToken();
-}
-
-/** 处理 token 失效：清状态、提示、跳转登录页 */
-function handleUnauthorized() {
-	if (isRedirectingToLogin) return;
-	isRedirectingToLogin = true;
-
-	clearToken();
-	try {
-		uni.removeStorageSync(STORAGE_USER_KEY);
-	} catch (_) {}
-	sessionRemove(SESSION_USER_KEY);
-
-	uni.showToast({
-		title: "登录已过期，请重新登录",
-		icon: "none",
-		duration: 2000,
-	});
-
-	const pages = getCurrentPages();
-	const currentRoute = pages.length ? pages[pages.length - 1].route : "";
-	if (currentRoute !== "pages/login/index") {
-		setTimeout(() => {
-			uni.reLaunch({ url: "/pages/login/index" });
-		}, 1000);
-	}
-
-	setTimeout(() => {
-		isRedirectingToLogin = false;
-	}, 3000);
-}
-
-/**
  * 发起请求
- * @param {string} method  GET|POST|DELETE
+ * @param {string} method  GET|POST|PUT|DELETE
  * @param {string} url     路径，如 "/diary"
  * @param {object} data    body（GET 时转为 query params）
  * @param {object} options 额外选项
@@ -129,7 +59,7 @@ function request(method, url, data = {}, options = {}) {
 
 	const header = { "Content-Type": "application/json" };
 	if (needAuth) {
-		const token = getToken();
+		const token = getAuthToken();
 		if (token) header["Authorization"] = "Bearer " + token;
 	}
 
@@ -155,7 +85,12 @@ function request(method, url, data = {}, options = {}) {
 					const msg =
 						(body && body.message) || "登录已过期，请重新登录";
 					if (authGuard) {
-						handleUnauthorized();
+						if (unauthorizedHandler) {
+							unauthorizedHandler();
+						} else if (!silent) {
+							// 未注入处理器时至少给出提示，避免静默失败
+							uni.showToast({ title: msg, icon: "none" });
+						}
 					} else {
 						// 登录/注册自身的失败：交由调用方做内联提示，不清登录态
 						console.warn(`[API] 认证失败: ${msg}`);

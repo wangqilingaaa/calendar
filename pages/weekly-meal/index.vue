@@ -144,202 +144,63 @@
 
 <script setup>
 import { ref, reactive, computed, watch } from "vue";
-import { onShow } from "@dcloudio/uni-app";
-import { getTheme } from "@/store/theme.js";
-import { getCurrentProfileThemeClass } from "@/store/profile-theme.js";
+import AppIcon from "@/components/common/app-icon/index.vue";
+import PageHeader from "@/components/common/page-header/index.vue";
+import MealDetailModal from "@/components/meal/meal-detail-modal/index.vue";
+import MaterialsSheet from "@/components/meal/materials-sheet/index.vue";
+import { MEALS } from "@/constants/meals.js";
+import { usePageTheme } from "@/composables/use-page-theme.js";
+import { todayIndex } from "@/utils/date.js";
 import {
-	getMealPlan,
-	createMealPlan,
-	copyLastWeekPlan,
-	addMealPlanItem,
-	updateMealPlanItem,
-	deleteMealPlanItem,
-	addMealPlanMaterial,
-	updateMealPlanMaterial,
-	deleteMealPlanMaterial,
-} from "@/api/meal-plan.js";
-import AppIcon from "@/components/app-icon/index.vue";
-import PageHeader from "@/components/page-header/index.vue";
-import MealDetailModal from "@/components/meal-detail-modal/index.vue";
-import MaterialsSheet from "@/components/materials-sheet/index.vue";
+	buildWeekDays,
+	buildWeekRangeText,
+	countMaterials,
+	countPlanProgress,
+} from "@/selectors/meal-plan.js";
+import { createMealPlanStore } from "@/store/meal-plan.js";
 
-const WEEKDAY_LABELS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
-const WEEKDAY_SHORT = ["一", "二", "三", "四", "五", "六", "日"];
-const MEALS = [
-	{ id: "breakfast", name: "早餐", icon: "breakfast", color: "#f5a623" },
-	{ id: "lunch", name: "午餐", icon: "lunch", color: "#ff7a45" },
-	{ id: "dinner", name: "晚餐", icon: "dinner", color: "#7c6ce0" },
-	{ id: "snack", name: "加餐", icon: "snack", color: "#34c38f" },
-];
-
-function emptyPlan() {
-	const p = [];
-	for (let d = 0; d < 7; d++) {
-		p.push({});
-		MEALS.forEach((m) => {
-			p[d][m.id] = [];
-		});
-	}
-	return p;
-}
-
-// 今天是本周第几天（周一 = 0，周日 = 6）
-function todayIndex() {
-	const dow = new Date().getDay();
-	return dow === 0 ? 6 : dow - 1;
-}
-
-// 偏移 offset 周的周一（0 = 本周）
-function mondayOf(offset) {
-	const now = new Date();
-	const dow = now.getDay() === 0 ? 7 : now.getDay();
-	const monday = new Date(now);
-	monday.setDate(now.getDate() - dow + 1 + offset * 7);
-	return monday;
-}
-
-// Date → yyyy-mm-dd（API 的 week_start_date 格式）
-function formatDate(d) {
-	const p = (n) => String(n).padStart(2, "0");
-	return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
-// 后端条目 → 页面菜品（兼容添加接口的大写字段 ID/dish_name 与查询接口的小写字段 id/name）
-function toDish(item) {
-	return {
-		id: item.id != null ? item.id : item.ID,
-		name: item.name != null ? item.name : item.dish_name,
-		done: !!item.done,
-	};
-}
-
-// 后端条目 → 页面原材料（兼容添加接口的大写字段 ID 与查询接口的小写字段 id）
-function toMaterial(item) {
-	return {
-		id: item.id != null ? item.id : item.ID,
-		name: item.name,
-		purchased: !!item.purchased,
-	};
-}
-
-const isDark = ref(getTheme() === "dark");
-const pageThemeClass = ref(getCurrentProfileThemeClass());
+const { isDark, pageThemeClass } = usePageTheme();
 const meals = MEALS;
-// 周计划数据来自服务端，初始为空，进入页面后异步加载
-const plan = reactive(emptyPlan());
-const weekOffset = ref(0);
-// 当前周计划主键；0 = 该周尚未在服务端创建
-const planId = ref(0);
-const loading = ref(false);
+
+const {
+	plan,
+	materials,
+	weekOffset,
+	loading,
+	loadWeek,
+	toggleDish,
+	removeDish,
+	clearDishes,
+	addDish,
+	toggleMaterial,
+	addMaterial,
+	removeMaterial,
+	clearPurchasedMaterials,
+	copyLastWeek: copyLastWeekRequest,
+} = createMealPlanStore();
+
 const modal = reactive({ open: false, dayIndex: 0, mealId: "" });
-// 本周原材料清单（随周计划一起从服务端加载）
-const materials = reactive([]);
 // 采购清单抽屉开关
 const materialsOpen = ref(false);
-// 周条当前选中的天（默认今天；非本周时为 0）
+// 周条当前选中的天（默认今天）
 const selectedDay = ref(todayIndex());
 // scroll-view 滚动目标（进入页面定位今天 / 周条点选某天时跳转）
 const scrollTarget = ref("");
 // scroll-into-view 是否带动画：初始定位不要动画（避免一进页面看到滚动过程）
 const scrollAnimated = ref(false);
 
-// 周菜单页从其他页面切回时，同步刷新性别主题与明暗模式。
-onShow(() => {
-	isDark.value = getTheme() === "dark";
-	pageThemeClass.value = getCurrentProfileThemeClass();
-});
-
-/* 状态栏 / 胶囊适配已统一由 components/page-header 承担 */
-
-const rangeText = computed(() => {
-	const monday = mondayOf(weekOffset.value);
-	const sunday = new Date(monday);
-	sunday.setDate(monday.getDate() + 6);
-	const formatRangeDate = (date) =>
-		`${date.getMonth() + 1}月${date.getDate()}日`;
-	return `${formatRangeDate(monday)} – ${formatRangeDate(sunday)}`;
-});
-
+const rangeText = computed(() => buildWeekRangeText(weekOffset.value));
 // 每天：标签 + 日期 + 是否今天 + 当天打卡汇总 + 周条小点 + 有菜的餐次
-const weekDays = computed(() => {
-	const monday = mondayOf(weekOffset.value);
-	const todayKey = new Date().toDateString();
-	const list = [];
+const weekDays = computed(() => buildWeekDays(plan, weekOffset.value));
 
-	for (let i = 0; i < 7; i++) {
-		const date = new Date(monday);
-		date.setDate(monday.getDate() + i);
-		let done = 0;
-		let total = 0;
-		const dots = [];
-		const filledMeals = [];
+const progress = computed(() => countPlanProgress(plan, meals));
+const doneCount = computed(() => progress.value.done);
+const totalCount = computed(() => progress.value.total);
 
-		MEALS.forEach((meal) => {
-			const dishes = plan[i][meal.id];
-			const count = dishes.length;
-			let mealDone = 0;
-			dishes.forEach((dish) => {
-				total++;
-				if (dish.done) {
-					done++;
-					mealDone++;
-				}
-			});
-			// 小点：有菜 = 主题色，全部吃完 = 绿色，无菜 = 灰
-			if (!count) dots.push("");
-			else if (mealDone === count) dots.push("done");
-			else dots.push("on");
-			if (count) filledMeals.push(meal);
-		});
-
-		list.push({
-			label: WEEKDAY_LABELS[i],
-			shortLabel: WEEKDAY_SHORT[i],
-			dayNum: date.getDate(),
-			dateText: `${date.getMonth() + 1}/${date.getDate()}`,
-			isToday: date.toDateString() === todayKey,
-			done,
-			total,
-			dots,
-			filledMeals,
-		});
-	}
-
-	return list;
-});
-
-const doneCount = computed(() => {
-	let count = 0;
-	plan.forEach((day) => {
-		MEALS.forEach((meal) => {
-			day[meal.id].forEach((dish) => {
-				if (dish.done) count++;
-			});
-		});
-	});
-	return count;
-});
-
-const totalCount = computed(() => {
-	let count = 0;
-	plan.forEach((day) => {
-		MEALS.forEach((meal) => {
-			count += day[meal.id].length;
-		});
-	});
-	return count;
-});
-
-const purchasedCount = computed(() => {
-	let count = 0;
-	materials.forEach((material) => {
-		if (material.purchased) count++;
-	});
-	return count;
-});
-
+const materialProgress = computed(() => countMaterials(materials));
+const purchasedCount = computed(() => materialProgress.value.purchased);
 // 顶部采购按钮角标：还没买的样数
-const unpurchasedCount = computed(() => materials.length - purchasedCount.value);
+const unpurchasedCount = computed(() => materialProgress.value.unpurchased);
 
 // 今日完成度环（conic-gradient 不支持时退化为半透明白圆）
 function ringStyle(wd) {
@@ -365,60 +226,6 @@ const modalMealName = computed(() => {
 	return meal ? meal.name : "";
 });
 
-// 将服务端周计划详情写入页面（归一化为 7 天 × 4 餐次菜品数组 + 原材料清单）
-function applyDetail(detail) {
-	if (!detail || !Array.isArray(detail.plan) || detail.plan.length !== 7) {
-		planId.value = 0;
-		MEALS.forEach((meal) => {
-			for (let dayIndex = 0; dayIndex < 7; dayIndex++) {
-				plan[dayIndex][meal.id] = [];
-			}
-		});
-		materials.splice(0);
-		return;
-	}
-
-	planId.value = detail.exists ? detail.id : 0;
-	MEALS.forEach((meal) => {
-		for (let dayIndex = 0; dayIndex < 7; dayIndex++) {
-			const day = detail.plan[dayIndex] || {};
-			plan[dayIndex][meal.id] = (day[meal.id] || []).map(toDish);
-		}
-	});
-
-	// 仅在服务端返回了 materials 时替换，避免缺字段时误清空当前清单
-	if (Array.isArray(detail.materials)) {
-		materials.splice(
-			0,
-			materials.length,
-			...detail.materials.map(toMaterial),
-		);
-	}
-}
-
-// 从服务端加载目标周（切周时自动触发）
-async function loadWeek(offset) {
-	loading.value = true;
-	const target = formatDate(mondayOf(offset));
-	try {
-		const detail = await getMealPlan(target);
-		// 期间用户又切了周：丢弃过期结果，避免旧数据覆盖新周
-		if (weekOffset.value !== offset) return;
-		applyDetail(detail);
-	} catch (e) {
-		// 加载失败：清掉旧周主键，避免后续添加落错周（错误已由请求层 toast）
-		if (weekOffset.value === offset) planId.value = 0;
-	} finally {
-		if (weekOffset.value === offset) {
-			loading.value = false;
-			// 数据到位后卡片高度才稳定，此时再定位：本周滚到今天，其他周回到顶部
-			const dayIndex = offset === 0 ? todayIndex() : 0;
-			selectedDay.value = dayIndex;
-			scrollToDay(dayIndex, false);
-		}
-	}
-}
-
 // 滚动到指定天：animate=false 用于进入页面/切周的初始定位（瞬间到位），
 // animate=true 用于周条点选（带过渡）。scroll-into-view 需要目标元素已渲染，
 // 所以先清空再在下一个 tick 赋值，保证连续跳同一张卡也能重新触发。
@@ -436,32 +243,19 @@ function scrollToDay(dayIndex, animate) {
 	}, 60);
 }
 
-// 切换周：拉取目标周数据（同时关闭弹窗，避免弹窗静默切到新周内容）
-watch(weekOffset, () => {
-	closeModal();
-	loadWeek(weekOffset.value);
-});
-
-// 打卡翻转（卡片/弹窗共用）：乐观更新，失败回滚
-// （卡片上 stop 阻止冒泡到餐次区块，避免误开弹窗）
-// 用 _busy 互斥：请求返回前忽略再次点击，避免并发 PUT 乱序
-// （不用 .finally：低版本基础库不支持，用 then/catch 双路清理）
-function toggleDish(dayIndex, mealId, dishIndex) {
-	const dish = plan[dayIndex][mealId][dishIndex];
-	if (!dish || !dish.id || dish._busy) return;
-	const next = !dish.done;
-	dish.done = next;
-	dish._busy = true;
-	updateMealPlanItem(dish.id, { done: next }).then(
-		() => {
-			dish._busy = false;
-		},
-		() => {
-			dish.done = !next;
-			dish._busy = false;
-		},
-	);
+function positionForWeek(offset) {
+	// 数据到位后卡片高度才稳定，此时再定位：本周滚到今天，其他周回到顶部
+	const dayIndex = offset === 0 ? todayIndex() : 0;
+	selectedDay.value = dayIndex;
+	scrollToDay(dayIndex, false);
 }
+
+// 切换周：拉取目标周数据（同时关闭弹窗，避免弹窗静默切到新周内容）
+watch(weekOffset, async (offset) => {
+	closeModal();
+	const isCurrent = await loadWeek(offset);
+	if (isCurrent) positionForWeek(offset);
+});
 
 // 打开菜单管理弹窗
 function openModal(dayIndex, mealId) {
@@ -491,116 +285,21 @@ function selectDay(dayIndex) {
 	scrollToDay(dayIndex, true);
 }
 
-// 弹窗内操作回传（同步到服务端，成功后更新本地 plan）
+// 弹窗内操作回传（写入与回滚由 store/meal-plan.js 负责）
 function onToggle(index) {
 	toggleDish(modal.dayIndex, modal.mealId, index);
 }
 
 function onRemove(index) {
-	const list = plan[modal.dayIndex][modal.mealId];
-	const dish = list[index];
-	if (!dish || !dish.id) return;
-	deleteMealPlanItem(dish.id).then(() => {
-		list.splice(index, 1);
-	});
+	removeDish(modal.dayIndex, modal.mealId, index);
 }
 
-// 确保当前周主表已创建，返回其 id（0 = 失败）；promise 与 planId 均绑定目标周，
-// 避免切周后把旧周主键写进 planId 导致后续添加落错周
-let ensurePlanPromise = null;
-let ensurePlanTarget = "";
-
-function ensurePlanId(target) {
-	if (planId.value) return Promise.resolve(planId.value);
-	if (ensurePlanPromise && ensurePlanTarget === target)
-		return ensurePlanPromise;
-
-	ensurePlanTarget = target;
-	ensurePlanPromise = (async () => {
-		try {
-			const created = await createMealPlan(target);
-			// 请求期间用户切了周：不覆写 planId（服务端已创建，切回该周即可见）
-			if (formatDate(mondayOf(weekOffset.value)) !== target) return 0;
-			planId.value = created.id;
-			return created.id;
-		} catch (e) {
-			// 创建失败（可能已存在）：回查一次拿主键
-			try {
-				const detail = await getMealPlan(target);
-				if (formatDate(mondayOf(weekOffset.value)) !== target) return 0;
-				planId.value = detail.exists ? detail.id : 0;
-			} catch (e2) {
-				planId.value = 0;
-			}
-			return planId.value;
-		}
-	})();
-
-	// 双路清理（不用 .finally：低版本基础库不支持）；仅当缓存仍是本请求时清理，
-	// 避免多周并发添加时旧请求误清新请求的共享引用
-	const pending = ensurePlanPromise;
-	pending.then(
-		() => {
-			if (ensurePlanPromise === pending) {
-				ensurePlanPromise = null;
-				ensurePlanTarget = "";
-			}
-		},
-		() => {
-			if (ensurePlanPromise === pending) {
-				ensurePlanPromise = null;
-				ensurePlanTarget = "";
-			}
-		},
-	);
-	return pending;
+function onAdd(name) {
+	addDish(modal.dayIndex, modal.mealId, name);
 }
 
-async function onAdd(name) {
-	// 加载中/尚未定位到周时拒绝添加，避免数据落错周
-	if (loading.value) return;
-	const targetOffset = weekOffset.value;
-	const target = formatDate(mondayOf(targetOffset));
-	const dayIndex = modal.dayIndex;
-	const mealId = modal.mealId;
-	const id = await ensurePlanId(target);
-	if (!id || weekOffset.value !== targetOffset) return;
-
-	try {
-		const item = await addMealPlanItem(id, { dayIndex, mealId, name });
-		// 请求期间用户切了周：菜已写入服务端旧周，仅不更新当前 UI
-		if (weekOffset.value !== targetOffset) return;
-		plan[dayIndex][mealId].push(toDish(item));
-	} catch (e) {
-		/* 错误已由请求层 toast */
-	}
-}
-
-// 清空当前餐次全部菜品（逐个删除；部分失败时仅移除已确认删除的项，失败项保留可重试）
-// （不用 Promise.allSettled：低版本基础库不支持，用 all + then/catch 双路）
-async function onClear() {
-	const list = plan[modal.dayIndex][modal.mealId];
-	const ids = list.map((item) => item.id).filter(Boolean);
-	if (!ids.length) return;
-
-	const results = await Promise.all(
-		ids.map((id) =>
-			deleteMealPlanItem(id).then(
-				() => ({ id, ok: true }),
-				() => ({ id, ok: false }),
-			),
-		),
-	);
-	const failed = new Set();
-	results.forEach((result) => {
-		if (!result.ok) failed.add(result.id);
-	});
-
-	for (let i = list.length - 1; i >= 0; i--) {
-		if (list[i].id && !failed.has(list[i].id)) {
-			list.splice(i, 1);
-		}
-	}
+function onClear() {
+	clearDishes(modal.dayIndex, modal.mealId);
 }
 
 // ===== 本周原材料（收纳在底部抽屉） =====
@@ -613,107 +312,26 @@ function closeMaterials() {
 	materialsOpen.value = false;
 }
 
-// 勾选购买：乐观更新，失败回滚（_busy 互斥防并发 PUT 乱序）
-function toggleMaterial(index) {
-	const material = materials[index];
-	if (!material || !material.id || material._busy) return;
-	const next = !material.purchased;
-	material.purchased = next;
-	material._busy = true;
-	updateMealPlanMaterial(material.id, { purchased: next }).then(
-		() => {
-			material._busy = false;
-		},
-		() => {
-			material.purchased = !next;
-			material._busy = false;
-		},
-	);
-}
-
-async function addMaterial(name) {
-	const trimmed = (name || "").trim();
-	if (!trimmed || loading.value) return;
-	const targetOffset = weekOffset.value;
-	const target = formatDate(mondayOf(targetOffset));
-	const id = await ensurePlanId(target);
-	if (!id || weekOffset.value !== targetOffset) return;
-
-	try {
-		const item = await addMealPlanMaterial(id, { name: trimmed });
-		// 请求期间切了周：材料已写入服务端旧周，仅不更新当前 UI
-		if (weekOffset.value !== targetOffset) return;
-		materials.push(toMaterial(item));
-	} catch (e) {
-		/* 错误已由请求层 toast */
-	}
-}
-
-function removeMaterial(index) {
-	const material = materials[index];
-	if (!material || !material.id) return;
-	const targetOffset = weekOffset.value;
-	deleteMealPlanMaterial(material.id).then(() => {
-		// 切周后不操作新周列表；按 id 重新定位，避免索引错位误删
-		if (weekOffset.value !== targetOffset) return;
-		const foundIndex = materials.findIndex(
-			(item) => item.id === material.id,
-		);
-		if (foundIndex >= 0) materials.splice(foundIndex, 1);
-	});
-}
-
-// 清空已购：逐个删除已勾选的食材（部分失败时仅移除已确认删除的项）
+// 清空已购：先确认，再交由 store 逐个删除已勾选的食材
 function clearPurchased() {
 	const targets = materials.filter((item) => item.purchased && item.id);
 	if (!targets.length) return;
-
 	uni.showModal({
 		title: "清空已购",
 		content: `将移除 ${targets.length} 样已购食材，是否继续？`,
 		success: (res) => {
-			if (!res.confirm) return;
-			const targetOffset = weekOffset.value;
-			Promise.all(
-				targets.map((item) =>
-					deleteMealPlanMaterial(item.id).then(
-						() => ({ id: item.id, ok: true }),
-						() => ({ id: item.id, ok: false }),
-					),
-				),
-			).then((results) => {
-				if (weekOffset.value !== targetOffset) return;
-				const failed = new Set();
-				results.forEach((result) => {
-					if (!result.ok) failed.add(result.id);
-				});
-				for (let i = materials.length - 1; i >= 0; i--) {
-					const id = materials[i].id;
-					if (materials[i].purchased && id && !failed.has(id)) {
-						materials.splice(i, 1);
-					}
-				}
-			});
+			if (res.confirm) clearPurchasedMaterials();
 		},
 	});
 }
 
-// 复制上周：后端复制后返回目标周完整数据，直接刷新页面
-// 1) 本周已有数据时先弹窗确认，避免误覆盖
-// 2) 打卡状态由后端重置为 false（上周"已吃"不代表本周已吃）
-// 3) 请求期间切周则不应用结果，避免旧周数据覆盖当前周
+// 复制上周：1) 本周已有数据时先确认，避免误覆盖
+// 2) 打卡状态由后端重置为 false 3) 切周竞态与应用由 store 负责
 function copyLastWeek() {
-	const targetOffset = weekOffset.value;
 	const doCopy = async () => {
-		try {
-			const detail = await copyLastWeekPlan(
-				formatDate(mondayOf(targetOffset)),
-			);
-			if (weekOffset.value !== targetOffset) return;
-			applyDetail(detail);
+		const res = await copyLastWeekRequest();
+		if (res.ok) {
 			uni.showToast({ title: "已复制上周计划", icon: "success" });
-		} catch (e) {
-			/* 错误已由请求层 toast */
 		}
 	};
 
@@ -741,7 +359,9 @@ function goBack() {
 }
 
 // 进入页面加载本周计划（加载完成后自动定位到今天）
-loadWeek(0);
+loadWeek(0).then((isCurrent) => {
+	if (isCurrent) positionForWeek(0);
+});
 </script>
 
 <style lang="scss" scoped>

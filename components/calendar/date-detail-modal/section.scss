@@ -1,0 +1,22 @@
+/* 日期弹窗各内容块的公共样式（由各子组件 scoped style 引入） */
+.block {
+	padding: 24rpx 36rpx;
+	border-top: 1rpx solid #f0f0f0;
+}
+
+.modal-dark .block {
+	border-top-color: #38383a;
+}
+
+.block-title {
+	display: flex;
+	align-items: center;
+	font-size: 26rpx;
+	font-weight: 600;
+	color: #1a1a1a;
+	margin-bottom: 20rpx;
+}
+
+.modal-dark .block-title {
+	color: #e5e5e7;
+}

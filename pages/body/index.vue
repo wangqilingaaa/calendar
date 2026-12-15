@@ -65,56 +65,25 @@
 		</view>
 
 		<!-- 新增 / 编辑弹窗 -->
-		<view v-if="showForm" class="form-mask" @tap="closeForm">
-			<view class="form-modal" @tap.stop>
-				<text class="form-title">{{ editingId ? "编辑身体数据" : "记录身体数据" }}</text>
-				<text class="form-hint">未测量的项目留空即可</text>
-
-				<view class="form-row">
-					<text class="form-label">日期</text>
-					<picker mode="date" :value="form.date" :end="todayKey" @change="onDateChange">
-						<view class="form-date">{{ form.date }}</view>
-					</picker>
-				</view>
-
-				<view class="form-grid">
-					<view v-for="field in METRIC_FIELDS" :key="field.key" class="form-field">
-						<text class="form-label">
-							{{ field.label }}<text class="form-unit">（{{ field.unit }}）</text>
-						</text>
-						<input class="form-input" :type="field.integer ? 'number' : 'digit'" v-model="form[field.key]"
-							:placeholder="field.placeholder" />
-					</view>
-				</view>
-
-				<view class="form-field form-field--note">
-					<text class="form-label">备注</text>
-					<input class="form-input" v-model="form.note" placeholder="可选，如：晨起空腹" :maxlength="255" />
-				</view>
-
-				<view v-if="bmiPreview" class="form-bmi">
-					<text class="form-bmi-label">按当前体重与身高估算 BMI</text>
-					<text class="form-bmi-value">{{ bmiPreview }}</text>
-				</view>
-
-				<view class="form-btns">
-					<text v-if="editingId" class="form-btn form-btn--delete" @tap="handleDelete">删除</text>
-					<text class="form-btn form-btn--cancel" @tap="closeForm">取消</text>
-					<text class="form-btn form-btn--save" @tap="handleSave">{{ saving ? "保存中" : "保存" }}</text>
-				</view>
-			</view>
-		</view>
+		<body-metrics-form :visible="showForm" :record="editingRecord" :prefill="latest" :today-key="todayKey"
+			:saving="saving" @close="closeForm" @submit="handleSave" @delete="handleDelete" />
 	</view>
 </template>
 
 <script setup>
 import { ref, computed } from "vue";
 import { onShow } from "@dcloudio/uni-app";
-import { getTheme } from "@/store/theme.js";
-import { getCurrentProfileThemeClass } from "@/store/profile-theme.js";
-import AppIcon from "@/components/app-icon/index.vue";
-import PageHeader from "@/components/page-header/index.vue";
-import TrendLineChart from "@/components/trend-line-chart/index.vue";
+import { usePageTheme } from "@/composables/use-page-theme.js";
+import AppIcon from "@/components/common/app-icon/index.vue";
+import PageHeader from "@/components/common/page-header/index.vue";
+import TrendLineChart from "@/components/common/trend-line-chart/index.vue";
+import BodyMetricsForm from "@/components/body/body-metrics-form/index.vue";
+import { formatDateKey } from "@/utils/date.js";
+import {
+	buildBodyHistoryGroups,
+	buildBodyMetricChips,
+	buildBodyTrend,
+} from "@/selectors/body-stats.js";
 import {
 	queryBodyMetricsByRange,
 	createBodyMetric,
@@ -122,45 +91,10 @@ import {
 	deleteBodyMetric,
 } from "@/api/body-metrics.js";
 
-const isDark = ref(getTheme() === "dark");
-const pageThemeClass = ref(getCurrentProfileThemeClass());
+const { isDark, pageThemeClass } = usePageTheme();
 
-/* ---- 指标字段定义（与后端校验区间保持一致） ---- */
-const METRIC_FIELDS = [
-	{ key: "weight_kg", label: "体重", unit: "kg", placeholder: "如 70.5", min: 20, max: 300 },
-	{ key: "body_fat_pct", label: "体脂率", unit: "%", placeholder: "如 20", min: 1, max: 75 },
-	{ key: "muscle_mass_kg", label: "肌肉量", unit: "kg", placeholder: "如 30.2", min: 1, max: 150 },
-	{ key: "water_pct", label: "水分率", unit: "%", placeholder: "如 55", min: 10, max: 80 },
-	{ key: "visceral_fat_level", label: "内脏脂肪", unit: "等级", placeholder: "如 8", min: 1, max: 60 },
-	{ key: "bmr_kcal", label: "基础代谢", unit: "kcal", placeholder: "如 1550", min: 500, max: 5000, integer: true },
-	{ key: "height_cm", label: "身高", unit: "cm", placeholder: "如 175", min: 50, max: 250 },
-	{ key: "chest_cm", label: "胸围", unit: "cm", placeholder: "如 95", min: 50, max: 200 },
-	{ key: "waist_cm", label: "腰围", unit: "cm", placeholder: "如 80", min: 30, max: 200 },
-	{ key: "hip_cm", label: "臀围", unit: "cm", placeholder: "如 92", min: 50, max: 200 },
-	{ key: "arm_cm", label: "臂围", unit: "cm", placeholder: "如 32", min: 15, max: 80 },
-	{ key: "thigh_cm", label: "大腿围", unit: "cm", placeholder: "如 55", min: 20, max: 100 },
-	{ key: "calf_cm", label: "小腿围", unit: "cm", placeholder: "如 36", min: 15, max: 80 },
-];
-
-/* ---- 状态栏 & 胶囊按钮适配（微信 / APK 兼容） ---- */
-/* 状态栏 / 胶囊适配已统一由 components/page-header 承担 */
-
-/* ---- 日期工具 ---- */
-function pad(n) {
-	return String(n).padStart(2, "0");
-}
-function dateKeyOf(date) {
-	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
 const now = new Date();
-const todayKey = dateKeyOf(now);
-const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-
-function weekdayOf(dateText) {
-	const [year, month, day] = String(dateText).split("-").map(Number);
-	const date = new Date(year, month - 1, day);
-	return Number.isNaN(date.getTime()) ? "" : WEEKDAYS[date.getDay()];
-}
+const todayKey = formatDateKey(now);
 
 /* ---- 数据加载 ---- */
 const records = ref([]);
@@ -180,8 +114,6 @@ async function loadRecords() {
 
 // onShow 同时覆盖首次进入与从其他页面返回的场景
 onShow(() => {
-	isDark.value = getTheme() === "dark";
-	pageThemeClass.value = getCurrentProfileThemeClass();
 	loadRecords();
 });
 
@@ -190,154 +122,36 @@ const latest = computed(() =>
 );
 
 /* ---- 指标展示 ---- */
-function formatNumber(value, digits = 1) {
-	if (typeof value !== "number" || Number.isNaN(value)) return "--";
-	return String(Number(value.toFixed(digits)));
-}
-
-function metricChips(record) {
-	if (!record) return [];
-	const chips = [];
-	if (record.weight_kg != null) {
-		chips.push({ key: "weight", label: "体重", value: `${formatNumber(record.weight_kg)}kg` });
-	}
-	if (record.body_fat_pct != null) {
-		chips.push({ key: "fat", label: "体脂率", value: `${formatNumber(record.body_fat_pct)}%` });
-	}
-	if (record.bmi != null) {
-		chips.push({ key: "bmi", label: "BMI", value: formatNumber(record.bmi) });
-	}
-	if (record.muscle_mass_kg != null) {
-		chips.push({ key: "muscle", label: "肌肉量", value: `${formatNumber(record.muscle_mass_kg)}kg` });
-	}
-	if (record.water_pct != null) {
-		chips.push({ key: "water", label: "水分率", value: `${formatNumber(record.water_pct)}%` });
-	}
-	if (record.visceral_fat_level != null) {
-		chips.push({ key: "visceral", label: "内脏脂肪", value: formatNumber(record.visceral_fat_level) });
-	}
-	if (record.bmr_kcal != null) {
-		chips.push({ key: "bmr", label: "基础代谢", value: `${record.bmr_kcal}kcal` });
-	}
-	if (record.height_cm != null) {
-		chips.push({ key: "height", label: "身高", value: `${formatNumber(record.height_cm)}cm` });
-	}
-	if (record.chest_cm != null) {
-		chips.push({ key: "chest", label: "胸围", value: `${formatNumber(record.chest_cm)}cm` });
-	}
-	if (record.waist_cm != null) {
-		chips.push({ key: "waist", label: "腰围", value: `${formatNumber(record.waist_cm)}cm` });
-	}
-	if (record.hip_cm != null) {
-		chips.push({ key: "hip", label: "臀围", value: `${formatNumber(record.hip_cm)}cm` });
-	}
-	if (record.arm_cm != null) {
-		chips.push({ key: "arm", label: "臂围", value: `${formatNumber(record.arm_cm)}cm` });
-	}
-	if (record.thigh_cm != null) {
-		chips.push({ key: "thigh", label: "大腿围", value: `${formatNumber(record.thigh_cm)}cm` });
-	}
-	if (record.calf_cm != null) {
-		chips.push({ key: "calf", label: "小腿围", value: `${formatNumber(record.calf_cm)}cm` });
-	}
-	return chips;
-}
-
-const latestChips = computed(() => metricChips(latest.value));
+const latestChips = computed(() => buildBodyMetricChips(latest.value));
 
 function recordChips(record) {
-	return metricChips(record);
+	return buildBodyMetricChips(record);
 }
 
-/* ---- 历史分组（日期倒序，同一天内新的在前） ---- */
-const groups = computed(() => {
-	const map = {};
-	records.value.forEach((record) => {
-		const key = record.date || "";
-		if (!key) return;
-		if (!map[key]) map[key] = [];
-		map[key].push(record);
-	});
-	return Object.keys(map)
-		.sort((a, b) => b.localeCompare(a))
-		.map((date) => ({
-			date,
-			weekday: weekdayOf(date),
-			records: map[date].slice().reverse(),
-		}));
-});
-
-/* ---- 趋势 ---- */
-const TREND_METRICS = [
-	{ key: "weight_kg", label: "体重", unit: "kg", color: "#FF6B6B" },
-	{ key: "body_fat_pct", label: "体脂率", unit: "%", color: "#FF9800" },
-	{ key: "bmi", label: "BMI", unit: "", color: "#4A90D9" },
-	{ key: "chest_cm", label: "胸围", unit: "cm", color: "#E85D75" },
-	{ key: "waist_cm", label: "腰围", unit: "cm", color: "#4CAF50" },
-	{ key: "hip_cm", label: "臀围", unit: "cm", color: "#9C27B0" },
-	{ key: "arm_cm", label: "臂围", unit: "cm", color: "#00ACC1" },
-	{ key: "thigh_cm", label: "大腿围", unit: "cm", color: "#8D6E63" },
-	{ key: "calf_cm", label: "小腿围", unit: "cm", color: "#607D8B" },
-];
-
-function trendPointsOf(metric) {
-	return records.value
-		.filter((record) => typeof record[metric.key] === "number")
-		.map((record) => ({
-			id: record.id,
-			date: record.date,
-			value: record[metric.key],
-		}));
-}
+/* ---- 历史分组 / 趋势：统一由 selectors/body-stats.js 计算 ---- */
+const groups = computed(() => buildBodyHistoryGroups(records.value));
 
 const trendKey = ref("weight_kg");
-const trendOptions = computed(() =>
-	TREND_METRICS.filter((metric) => trendPointsOf(metric).length > 0),
-);
-const activeTrend = computed(
-	() => trendOptions.value.find((metric) => metric.key === trendKey.value) || trendOptions.value[0] || TREND_METRICS[0],
-);
-const trendPoints = computed(() => trendPointsOf(activeTrend.value).slice(-30));
+const trend = computed(() => buildBodyTrend(records.value, trendKey.value));
+const trendOptions = computed(() => trend.value.options);
+const activeTrend = computed(() => trend.value.activeMetric);
+const trendPoints = computed(() => trend.value.points);
 
-/* ---- 表单 ---- */
+/* ---- 新增 / 编辑 / 删除 ---- */
 const showForm = ref(false);
 const editingId = ref(0);
+const editingRecord = ref(null);
 const saving = ref(false);
 
-function emptyForm() {
-	const values = { date: todayKey, note: "" };
-	METRIC_FIELDS.forEach((field) => {
-		values[field.key] = "";
-	});
-	return values;
-}
-
-function formValuesFrom(record) {
-	const values = emptyForm();
-	if (!record) return values;
-	values.date = record.date || todayKey;
-	values.note = record.note || "";
-	METRIC_FIELDS.forEach((field) => {
-		const value = record[field.key];
-		values[field.key] = value == null ? "" : String(value);
-	});
-	return values;
-}
-
-const form = ref(emptyForm());
-
 function openCreate() {
-	// 新增时用上一次记录预填，常见场景只需改体重就能保存
 	editingId.value = 0;
-	form.value = formValuesFrom(latest.value);
-	form.value.date = todayKey;
-	form.value.note = "";
+	editingRecord.value = null;
 	showForm.value = true;
 }
 
 function openEdit(record) {
 	editingId.value = record.id;
-	form.value = formValuesFrom(record);
+	editingRecord.value = record;
 	showForm.value = true;
 }
 
@@ -346,58 +160,8 @@ function closeForm() {
 	showForm.value = false;
 }
 
-function onDateChange(event) {
-	form.value.date = event.detail.value;
-}
-
-const bmiPreview = computed(() => {
-	const weight = Number(form.value.weight_kg);
-	const height = Number(form.value.height_cm);
-	if (!Number.isFinite(weight) || !Number.isFinite(height) || weight <= 0 || height <= 0) {
-		return "";
-	}
-	const bmi = weight / Math.pow(height / 100, 2);
-	return bmi.toFixed(1);
-});
-
-/** 把表单解析为接口载荷：空字符串 → null（后端据此清空或视为未测） */
-function buildPayload() {
-	const payload = { date: form.value.date, note: form.value.note.trim() };
-	let filled = 0;
-	for (const field of METRIC_FIELDS) {
-		const raw = String(form.value[field.key] ?? "").trim();
-		if (raw === "") {
-			payload[field.key] = null;
-			continue;
-		}
-		const value = Number(raw);
-		if (!Number.isFinite(value)) {
-			return { error: `${field.label}请输入数字` };
-		}
-		if (field.integer && !Number.isInteger(value)) {
-			return { error: `${field.label}请输入整数` };
-		}
-		if (value < field.min || value > field.max) {
-			const unit = field.unit === "等级" ? "" : field.unit;
-			return { error: `${field.label}需在 ${field.min}–${field.max}${unit} 之间` };
-		}
-		payload[field.key] = value;
-		filled += 1;
-	}
-	if (!filled) {
-		return { error: "至少填写一项指标" };
-	}
-	return { payload };
-}
-
-async function handleSave() {
+async function handleSave(payload) {
 	if (saving.value) return;
-	const { payload, error } = buildPayload();
-	if (error) {
-		uni.showToast({ title: error, icon: "none" });
-		return;
-	}
-
 	saving.value = true;
 	try {
 		if (editingId.value) {
@@ -426,7 +190,7 @@ function handleDelete() {
 				uni.showToast({ title: "已删除", icon: "success" });
 				showForm.value = false;
 				loadRecords();
-			} catch (_) { }
+			} catch (_) {}
 		},
 	});
 }
@@ -718,205 +482,4 @@ function goBack() {
 	box-shadow: 0 12rpx 24rpx var(--theme-ring);
 }
 
-/* ---- 表单弹窗 ---- */
-.form-mask {
-	position: fixed;
-	top: 0;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	background: rgba(6, 10, 18, 0.48);
-	z-index: 999;
-	display: flex;
-	align-items: flex-end;
-	justify-content: center;
-}
-
-.form-modal {
-	width: 100%;
-	max-height: 88vh;
-	overflow-y: auto;
-	box-sizing: border-box;
-	background: #fff;
-	border-radius: 32rpx 32rpx 0 0;
-	padding: 36rpx 32rpx calc(40rpx + env(safe-area-inset-bottom));
-	box-shadow: 0 -12rpx 40rpx rgba(15, 23, 42, 0.14);
-}
-
-.body-dark .form-modal {
-	background: #2c2c2e;
-}
-
-.form-title {
-	font-size: 32rpx;
-	font-weight: 700;
-	color: var(--theme-primary-strong);
-	text-align: center;
-	display: block;
-}
-
-.body-dark .form-title {
-	color: var(--theme-primary);
-}
-
-.form-hint {
-	font-size: 22rpx;
-	color: #8a8f99;
-	text-align: center;
-	display: block;
-	margin-top: 8rpx;
-	margin-bottom: 24rpx;
-}
-
-.body-dark .form-hint {
-	color: #8e8e93;
-}
-
-.form-row {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 20rpx;
-	margin-bottom: 20rpx;
-}
-
-.form-date {
-	height: 72rpx;
-	line-height: 72rpx;
-	padding: 0 28rpx;
-	border-radius: 16rpx;
-	border: 2rpx solid var(--theme-ring);
-	background: #f8fafc;
-	font-size: 28rpx;
-	color: #1a1a1a;
-}
-
-.body-dark .form-date {
-	background: #3a3a3c;
-	border-color: var(--theme-soft-bg-dark);
-	color: #e5e5e7;
-}
-
-.form-grid {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 16rpx 16rpx;
-}
-
-.form-field {
-	width: calc(50% - 8rpx);
-	margin-bottom: 8rpx;
-}
-
-.form-field--note {
-	width: 100%;
-	margin-top: 8rpx;
-}
-
-.form-label {
-	font-size: 24rpx;
-	color: #666;
-	display: block;
-	margin-bottom: 10rpx;
-}
-
-.body-dark .form-label {
-	color: #c7c7cc;
-}
-
-.form-unit {
-	font-size: 20rpx;
-	color: #9a9aa0;
-}
-
-.form-input {
-	height: 76rpx;
-	padding: 0 20rpx;
-	border-radius: 16rpx;
-	border: 2rpx solid var(--theme-ring);
-	background: #f8fafc;
-	font-size: 26rpx;
-	color: #1a1a1a;
-	box-sizing: border-box;
-}
-
-.body-dark .form-input {
-	background: #3a3a3c;
-	border-color: var(--theme-soft-bg-dark);
-	color: #e5e5e7;
-}
-
-.form-bmi {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	margin-top: 16rpx;
-	padding: 16rpx 20rpx;
-	border-radius: 16rpx;
-	background: var(--theme-soft-bg);
-}
-
-.body-dark .form-bmi {
-	background: var(--theme-soft-bg-dark);
-}
-
-.form-bmi-label {
-	font-size: 22rpx;
-	color: #8a8f99;
-}
-
-.body-dark .form-bmi-label {
-	color: #8e8e93;
-}
-
-.form-bmi-value {
-	font-size: 30rpx;
-	font-weight: 700;
-	color: var(--theme-primary-strong);
-}
-
-.body-dark .form-bmi-value {
-	color: var(--theme-primary);
-}
-
-.form-btns {
-	display: flex;
-	gap: 16rpx;
-	margin-top: 32rpx;
-}
-
-.form-btn {
-	flex: 1;
-	height: 88rpx;
-	border-radius: 44rpx;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	font-size: 28rpx;
-	font-weight: 600;
-}
-
-.form-btn--cancel {
-	background: #f8f8f8;
-	color: #666;
-}
-
-.body-dark .form-btn--cancel {
-	background: #3a3a3c;
-	color: #c7c7cc;
-}
-
-.form-btn--save {
-	background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary));
-	color: #fff;
-}
-
-.form-btn--delete {
-	background: rgba(255, 59, 48, 0.1);
-	color: #ff3b30;
-}
-
-.form-btn:active {
-	opacity: 0.75;
-}
 </style>

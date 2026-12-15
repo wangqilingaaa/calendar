@@ -111,37 +111,35 @@
 			@close="closeModal" @refresh="refreshCalendar" />
 
 		<!-- ====== App 资源热更新弹窗（仅 App 端有更新时出现） ====== -->
-		<app-update-modal />
+		<app-update-host />
 	</view>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from "vue";
+import { ref, computed, watch } from "vue";
 import { onShow } from "@dcloudio/uni-app";
-import {
-	getMonthData,
-	DATE_STATUSES,
-	PERSONS,
-	EVENT_TYPES,
-} from "@/store/calendar.js";
-import {
-	loadPersons,
-	findPersonById,
-	normalizePersonId,
-	toPersonPayload,
-} from "@/store/persons.js";
-import { getTheme } from "@/store/theme.js";
-import { createDiary } from "@/api/diary.js";
-import { getSpeechRecognitionManager, parseDiaryByText } from "@/api/ai.js";
+import { getMonthData } from "@/store/calendar.js";
+import { DATE_STATUSES, EVENT_TYPES } from "@/constants/event-types.js";
+import { LEGACY_PERSONS as PERSONS } from "@/constants/persons.js";
+import { loadPersons, findPersonById } from "@/store/persons.js";
 import { getUser } from "@/store/auth.js";
-import { getCurrentProfileThemeClass } from "@/store/profile-theme.js";
-import { normalizeExerciseRemark } from "@/utils/exercise.js";
-import AppIcon from "@/components/app-icon/index.vue";
-import PageHeader from "@/components/page-header/index.vue";
-import DateDetailModal from "@/components/date-detail-modal/index.vue";
-import AiInputModal from "@/components/ai-input-modal/index.vue";
-import AppUpdateModal from "@/components/app-update-modal/index.vue";
-import { checkForUpdate, markUpdatePage } from "@/utils/app-update.js";
+import {
+	dateKey,
+	formatMonthDay,
+	todayKey as getTodayKey,
+} from "@/utils/date.js";
+import { withAlpha } from "@/utils/color.js";
+import { mergeEventsForDisplay } from "@/selectors/event-view.js";
+import { buildCalendarCells } from "@/selectors/calendar-grid.js";
+import { processAiDiaryText } from "@/services/ai-entry.js";
+import { useAiVoice } from "@/composables/use-ai-voice.js";
+import { usePageTheme } from "@/composables/use-page-theme.js";
+import AppIcon from "@/components/common/app-icon/index.vue";
+import PageHeader from "@/components/common/page-header/index.vue";
+import DateDetailModal from "@/components/calendar/date-detail-modal/index.vue";
+import AiInputModal from "@/components/calendar/ai-input-modal/index.vue";
+import AppUpdateHost from "@/components/app-update/host/index.vue";
+import { syncUpdateHostOnShow } from "@/store/app-update.js";
 
 const now = new Date();
 const currentYear = ref(now.getFullYear());
@@ -152,23 +150,16 @@ const WEEKDAY_NAMES = ["周日", "周一", "周二", "周三", "周四", "周五
 /* 今日速览最多直接列出的条数，其余收进「N 条记录 ›」 */
 const TODAY_PREVIEW_LIMIT = 3;
 
-/* ---- 主题 ---- */
-const isDark = ref(getTheme() === "dark");
-const pageThemeClass = ref(getCurrentProfileThemeClass());
-
-/* 深浅色切换已移到「我的」页（偏好 → 深色模式），首页只负责读取并应用主题 */
+/* ---- 主题（usePageTheme 自动在 onShow 同步） ---- */
+const { isDark, pageThemeClass } = usePageTheme();
 
 /* ---- 动态人物列表（当前用户 + 绑定用户的 identity_tag） ---- */
 const persons = ref(PERSONS); // 兜底：加载前用硬编码列表
 
 // 首页是主入口，从“我的”页面修改性别/人物颜色返回时需要同步刷新。
 onShow(async () => {
-	isDark.value = getTheme() === "dark";
-	pageThemeClass.value = getCurrentProfileThemeClass();
-	// 标记栈顶页面，更新弹窗只在当前页面渲染
-	markUpdatePage();
-	// App 从后台回到前台时补一次更新检查；内部有 30 分钟节流，重复触发不会反复请求
-	checkForUpdate();
+	// 标记栈顶页面并补一次更新检查（内部有 30 分钟节流，重复触发不会反复请求）
+	syncUpdateHostOnShow();
 	// 人物颜色支持本地自定义，返回首页时重新读取；
 	// 仅在数据有变化时替换，避免无谓触发日历重新请求
 	const next = await loadPersons();
@@ -180,7 +171,7 @@ onShow(async () => {
 			return (
 				String(current.id) !== String(person.id) ||
 				String(current.identity_tag || current.name) !==
-				String(person.identity_tag || person.name) ||
+					String(person.identity_tag || person.name) ||
 				current.color !== person.color
 			);
 		});
@@ -193,99 +184,15 @@ const me = getUser();
 const myTag = (me && (me.identity_tag || me.username)) || "我";
 const myPersonId = (me && me.id) || "both";
 
-/* ---- AI 语音录入 ---- */
-const recording = ref(false);
-const recordTip = ref("长按说话");
-const recognitionManager = ref(null);
-const recordStartTime = ref(0);
-const longPressTriggered = ref(false);
+/* ---- AI 语音 / 文字录入（语音生命周期在 composables/use-ai-voice.js，解析入库在 services/ai-entry.js） ---- */
 const aiModalVisible = ref(false);
 
-onMounted(() => {
-	// #ifdef MP-WEIXIN
-	recognitionManager.value = getSpeechRecognitionManager();
-	if (recognitionManager.value) {
-		recognitionManager.value.onStop((res) => {
-			if (!recording.value) return;
-			recording.value = false;
-			const duration = Date.now() - recordStartTime.value;
-			if (duration < 500 || !res.result) {
-				uni.showToast({ title: "说话时间太短", icon: "none" });
-				return;
-			}
-			processAiText(res.result.trim());
-		});
-		recognitionManager.value.onError((err) => {
-			recording.value = false;
-			uni.showToast({
-				title: "语音识别失败 " + (err.msg || ""),
-				icon: "none",
-				duration: 3000,
-			});
-		});
-	}
-	// #endif
-});
-
-async function startAiRecord() {
-	let supported = false;
-
-	// #ifdef MP-WEIXIN
-	supported = true;
-	try {
-		await uni.authorize({ scope: "scope.record" });
-	} catch (e) {
-		uni.showModal({
-			title: "需要录音权限",
-			content: "请在设置中允许使用麦克风",
-			showCancel: false,
-		});
-		return;
-	}
-
-	if (!recognitionManager.value) {
-		uni.showToast({ title: "语音识别未初始化", icon: "none" });
-		return;
-	}
-
-	recording.value = true;
-	recordTip.value = "松开结束";
-	recordStartTime.value = Date.now();
-	recognitionManager.value.start({ lang: "zh_CN" });
-	// #endif
-
-	if (!supported) {
-		uni.showToast({ title: "当前平台暂不支持语音输入", icon: "none" });
-	}
-}
-
-function stopAiRecord() {
-	// #ifdef MP-WEIXIN
-	if (recognitionManager.value) {
-		recognitionManager.value.stop();
-	}
-	// #endif
-}
-
-function handleAiLongPress() {
-	longPressTriggered.value = true;
-	startAiRecord();
-}
-
-function handleAiTouchEnd() {
-	if (recording.value) {
-		recordTip.value = "识别中...";
-		stopAiRecord();
-	}
-}
+const { recording, recordTip, handleAiLongPress, handleAiTouchEnd, consumeAiTap } =
+	useAiVoice({ onText: runAiEntry });
 
 function handleAiTap() {
-	if (longPressTriggered.value) {
-		longPressTriggered.value = false;
-		return;
-	}
-	// 短按打开自定义文字输入弹窗
-	aiModalVisible.value = true;
+	// 长按刚结束时吞掉这次 tap，避免同时打开文字输入弹窗
+	if (consumeAiTap()) aiModalVisible.value = true;
 }
 
 function closeAiModal() {
@@ -295,79 +202,17 @@ function closeAiModal() {
 function handleAiConfirm(text) {
 	aiModalVisible.value = false;
 	if (text && text.trim()) {
-		processAiText(text.trim());
+		runAiEntry(text.trim());
 	}
 }
 
-async function processAiText(text) {
-	try {
-		uni.showLoading({ title: "AI 解析中...", mask: true });
-		const data = await parseDiaryByText(text, myTag, persons.value);
-		uni.hideLoading();
-		await executeAiAdd(data, text);
-	} catch (e) {
-		uni.hideLoading();
-	}
-}
-
-// 将 AI 返回的人物标识解析为前端统一使用的数据库 person id
-function resolvePerson(raw) {
-	if (!raw) return "both";
-	const text = String(raw).trim();
-	// 「我 / 自己 / me」统一映射到当前登录用户身份
-	if (text === "我" || text === "自己" || text.toLowerCase() === "me")
-		return myPersonId;
-	// 其余入口统一在边界层归一化为数据库 id，业务主链路只继续使用 id。
-	return normalizePersonId(text, persons.value);
-}
-
-async function executeAiAdd(data, originalText) {
-	if (!data || !data.date || !data.event) {
-		uni.showModal({
-			title: "AI 解析不完整",
-			content: "未返回日期或事件，请换个说法试试",
-			showCancel: false,
-		});
-		return;
-	}
-
-	// person：先统一归一化为前端数据库 id，再转换为接口提交值。
-	const personId = resolvePerson(data.person);
-	const person = toPersonPayload(personId, persons.value);
-
-	// event 必须是已定义的事件类型中文名
-	const type = EVENT_TYPES.find((item) => item.name === data.event);
-	if (!type) {
-		uni.showModal({
-			title: "事件类型不支持",
-			content: `AI 返回 "${data.event}"，不在支持列表中`,
-			showCancel: false,
-		});
-		return;
-	}
-
-	try {
-		uni.showLoading({ title: "添加中...", mask: true });
-		const rawRemark = data.event_remark || originalText || "";
-		await createDiary({
-			date: data.date,
-			person,
-			event: data.event,
-			// AI 返回的运动备注格式不固定，入库前统一成「动作 · N组×M次 · Xkg · 备注」
-			eventRemark:
-				type.id === "exercise"
-					? normalizeExerciseRemark(rawRemark)
-					: rawRemark,
-			attachments: Array.isArray(data.attachments)
-				? data.attachments
-				: [],
-		});
-		uni.hideLoading();
-		uni.showToast({ title: "添加成功", icon: "success" });
-		await refreshCalendar();
-	} catch (e) {
-		uni.hideLoading();
-	}
+async function runAiEntry(text) {
+	await processAiDiaryText(text, {
+		myTag,
+		persons: persons.value,
+		myPersonId,
+		onAdded: refreshCalendar,
+	});
 }
 
 /* ---- 选中日期 ---- */
@@ -383,124 +228,36 @@ const isCurrentMonth = computed(() => {
 	);
 });
 
-/* ---- 状态栏 & 胶囊按钮适配（微信 / APK 兼容） ---- */
-/* 状态栏 / 胶囊适配已统一由 components/page-header 承担 */
 // 顶部图标按钮跟随正文色（与 page-header 内部图标一致）
 const navIconColor = computed(() => (isDark.value ? "#ececf1" : "#1a1a1a"));
-
-/* ====== 工具 ====== */
-function pad2(n) {
-	return String(n).padStart(2, "0");
-}
-
-/** 把 #RRGGBB 转成带透明度的 rgba，用于状态底色、类型图标底色 */
-function withAlpha(hex, alpha) {
-	if (!hex || hex[0] !== "#" || hex.length !== 7) return "";
-	const r = parseInt(hex.slice(1, 3), 16);
-	const g = parseInt(hex.slice(3, 5), 16);
-	const b = parseInt(hex.slice(5, 7), 16);
-	return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
 
 /* ====== 生成日历网格 ====== */
 const gridCells = ref([]);
 const monthDataRef = ref({}); // 缓存当月数据
+let gridSeq = 0;
 
 async function buildGrid() {
+	const seq = ++gridSeq;
 	const year = currentYear.value;
 	const month = currentMonth.value;
-	const today = new Date();
-	const todayKeyStr = `${today.getFullYear()}-${pad2(today.getMonth() + 1)}-${pad2(today.getDate())}`;
-
-	const firstDay = new Date(year, month, 1).getDay();
-	const startOffset = firstDay === 0 ? 6 : firstDay - 1;
-	const daysInMonth = new Date(year, month + 1, 0).getDate();
-	const daysInPrevMonth = new Date(year, month, 0).getDate();
-
 	const monthData = await getMonthData(year, month);
+	// 期间切换了月份或人物列表已变化：丢弃过期结果
+	if (seq !== gridSeq) return;
 	monthDataRef.value = monthData;
-
-	const cells = [];
-	// 按当月实际需要渲染 5 或 6 行，不再固定 42 格
-	const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
-
-	for (let i = 0; i < totalCells; i++) {
-		let day;
-		let isCurrentMonthCell;
-		let dateYear;
-		let dateMonth;
-
-		if (i < startOffset) {
-			day = daysInPrevMonth - startOffset + i + 1;
-			isCurrentMonthCell = false;
-			dateYear = month === 0 ? year - 1 : year;
-			dateMonth = month === 0 ? 11 : month - 1;
-		} else if (i - startOffset >= daysInMonth) {
-			day = i - startOffset - daysInMonth + 1;
-			isCurrentMonthCell = false;
-			dateYear = month === 11 ? year + 1 : year;
-			dateMonth = month === 11 ? 0 : month + 1;
-		} else {
-			day = i - startOffset + 1;
-			isCurrentMonthCell = true;
-			dateYear = year;
-			dateMonth = month;
-		}
-
-		const key = `${dateYear}-${pad2(dateMonth + 1)}-${pad2(day)}`;
-		const data = monthData[key];
-		const status = data?.status?.status;
-
-		const statusDef = status
-			? DATE_STATUSES.find((item) => item.id === status) ||
-			DATE_STATUSES[0]
-			: DATE_STATUSES[0];
-
-		const personSet = new Set();
-		if (data) {
-			data.events.forEach((event) => {
-				const personId = normalizePersonId(
-					event.person || "both",
-					persons.value,
-				);
-				personSet.add(personId);
-			});
-		}
-
-		const personDots = [...personSet].map((personId) => {
-			const person = findPersonById(personId, persons.value);
-			return person ? { color: person.color } : { color: "#9B59B6" };
-		});
-
-		cells.push({
-			year: dateYear,
-			month: dateMonth,
-			day,
-			isCurrentMonth: isCurrentMonthCell,
-			isToday: key === todayKeyStr,
-			key,
-			status: status || "normal",
-			// 状态只用整格浅色底表示，不再叠加角标 / 底部横条
-			statusSoft:
-				statusDef.color !== "transparent"
-					? withAlpha(statusDef.color, 0.12)
-					: "",
-			personDots,
-		});
-	}
-
-	gridCells.value = cells;
+	gridCells.value = buildCalendarCells({
+		year,
+		month,
+		monthData,
+		persons: persons.value,
+	});
 }
 
 /* ====== 今日速览 ====== */
-const todayKey = computed(() => {
-	const t = new Date();
-	return `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`;
-});
+const todayKey = computed(() => getTodayKey());
 
 const todayLabel = computed(() => {
 	const t = new Date();
-	return `${t.getMonth() + 1}月${t.getDate()}日 ${WEEKDAY_NAMES[t.getDay()]}`;
+	return `${formatMonthDay(t)} ${WEEKDAY_NAMES[t.getDay()]}`;
 });
 
 const todayEvents = computed(() => {
@@ -510,34 +267,11 @@ const todayEvents = computed(() => {
 });
 
 /**
- * 今日速览条目：合并规则与日期详情弹窗保持一致
+ * 今日速览条目：合并规则与日期详情弹窗共用 selectors/event-view.js
  * （可计数类型按 类型|人物|备注 合并，结构化健身记录每条独立）。
  */
 const todayEventViews = computed(() => {
-	const merged = [];
-	const typeMap = {};
-
-	todayEvents.value.forEach((event) => {
-		const personId = normalizePersonId(event.person || "both", persons.value);
-		if (event.source === "gym") {
-			merged.push({ ...event, person: personId, count: 0 });
-			return;
-		}
-		const type = EVENT_TYPES.find((item) => item.id === event.type);
-		if (type && type.countable) {
-			const key = `${event.type}|${personId}|${event.title}`;
-			if (typeMap[key]) {
-				typeMap[key].count += 1;
-			} else {
-				typeMap[key] = { ...event, person: personId, count: 1 };
-			}
-		} else {
-			merged.push({ ...event, person: personId, count: 0 });
-		}
-	});
-
-	Object.values(typeMap).forEach((value) => merged.push(value));
-	merged.sort((a, b) => a.type.localeCompare(b.type));
+	const merged = mergeEventsForDisplay(todayEvents.value, persons.value);
 
 	return merged.slice(0, TODAY_PREVIEW_LIMIT).map((ev) => {
 		const type = EVENT_TYPES.find((item) => item.id === ev.type);
@@ -562,7 +296,11 @@ const todayEventViews = computed(() => {
 /* ====== 选中日期的事件（从缓存取，不额外请求） ====== */
 const selectedEvents = computed(() => {
 	if (!selectedDate.value) return [];
-	const key = `${selectedDate.value.year}-${pad2(selectedDate.value.month + 1)}-${pad2(selectedDate.value.day)}`;
+	const key = dateKey(
+		selectedDate.value.year,
+		selectedDate.value.month,
+		selectedDate.value.day,
+	);
 	const data = monthDataRef.value[key];
 	return data ? data.events : [];
 });

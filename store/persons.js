@@ -14,17 +14,14 @@
  */
 import { getUser } from "@/store/auth.js";
 import { getBindings } from "@/api/binding.js";
-import { PERSONS as LEGACY_PERSONS } from "@/store/calendar.js";
+import { PERSON_COLORS } from "@/constants/persons.js";
+import {
+	findPersonById,
+	normalizePersonId,
+	toPersonPayload,
+} from "@/utils/person-id.js";
 
-/** 人物配色盘 — 按顺序循环分配 */
-export const PERSON_COLORS = [
-	"#4A90D9", // 蓝
-	"#E884A6", // 粉
-	"#9B59B6", // 紫
-	"#FF6B6B", // 红
-	"#4CAF50", // 绿
-	"#FF9800", // 橙
-];
+export { PERSON_COLORS, findPersonById, normalizePersonId, toPersonPayload };
 
 /** 兜底人物列表（未登录或加载失败时） */
 const DEFAULT_PERSONS = Object.freeze([
@@ -91,70 +88,6 @@ export function clearPersonColors() {
 function resolvePersonColor(personId, fallbackColor) {
 	const overrides = getPersonColorOverrides();
 	return overrides[String(personId)] || fallbackColor;
-}
-
-/**
- * 仅按数据库 id 查找人物配置。
- *
- * 业务主链路在完成归一化之后，只允许通过这个函数按 id 取人物。
- * 这样可以保证前端展示、选择、统计都围绕同一套主键运行。
- */
-export function findPersonById(personId, persons = []) {
-	if (!personId) return null;
-	const target = String(personId);
-	return (
-		persons.find((item) => String(item.id) === target) ||
-		LEGACY_PERSONS.find((item) => String(item.id) === target) ||
-		null
-	);
-}
-
-/**
- * 将任意人物输入归一化为统一的数据库 person id。
- *
- * 兼容输入来源：
- * - 数据库 id
- * - 后端/历史值：identity_tag / username / husband / wife / both
- * - 展示名：例如“共同”“老公”“老婆”
- *
- * 设计目标是：
- * 1. 在边界层兼容历史值和自然语言输入；
- * 2. 一旦进入业务主链路，就统一只流转数据库 id。
- */
-export function normalizePersonId(raw, persons = []) {
-	if (!raw) return "both";
-	const text = String(raw).trim();
-	if (!text) return "both";
-
-	const byId = findPersonById(text, persons);
-	if (byId) return byId.id;
-
-	const byValue =
-		persons.find(
-			(item) =>
-				String(item.personValue || item.id) === text ||
-				item.name === text,
-		) || null;
-	if (byValue) return byValue.id;
-
-	const byName =
-		LEGACY_PERSONS.find((item) => item.name === text) ||
-		null;
-	if (byName) return byName.id;
-
-	return "both";
-}
-
-/**
- * 将前端使用的数据库 person id 转换为接口提交值。
- *
- * 目前优先使用 personValue，是为了兼容后端仍可能返回/接受 identity_tag 的情况。
- * 前端内部仍然坚持只用数据库 id 作为统一主键。
- */
-export function toPersonPayload(personId, persons = []) {
-	const person = findPersonById(personId, persons);
-	if (!person) return personId || "both";
-	return person.personValue || person.id;
 }
 
 /**

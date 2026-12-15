@@ -1,30 +1,105 @@
 /**
- * 认证状态 — Token 持久化 + 登录状态管理
+ * 认证状态 — Token 与用户信息的持久化、会话兜底、登录态管理及 401 处理。
+ *
+ * 存储策略：
+ * - 勾选「记住我」写持久化存储（localStorage / uni storage）；
+ * - 未勾选只写会话级存储（sessionStorage），关闭标签页/应用即失效；
+ * - 会话存储不可用时退回持久化，避免登录后立刻丢登录态。
  */
-import { isLoggedIn, saveToken, clearToken } from "@/api/request.js";
+import { configureRequest } from "@/api/request.js";
 import {
 	sessionGet,
 	sessionSet,
 	sessionRemove,
+	SESSION_TOKEN_KEY,
 	SESSION_USER_KEY,
 } from "@/utils/session.js";
 
+const STORAGE_TOKEN_KEY = "auth_token";
 const STORAGE_USER_KEY = "auth_user";
 
-function readPersistedUser() {
+/** 防止并发 401 请求时重复提示和跳转 */
+let isRedirectingToLogin = false;
+
+function readPersisted(key) {
 	try {
-		return uni.getStorageSync(STORAGE_USER_KEY) || "";
+		return uni.getStorageSync(key) || "";
 	} catch (_) {
 		return "";
 	}
 }
 
+function writePersisted(key, value) {
+	try {
+		uni.setStorageSync(key, value);
+	} catch (_) {
+		/* ignore */
+	}
+}
+
+function removePersisted(key) {
+	try {
+		uni.removeStorageSync(key);
+	} catch (_) {
+		/* ignore */
+	}
+}
+
+/** 读取：会话级优先，其次持久化（与旧 api/request.js 的取值口径保持一致） */
+function readAuthValue(storageKey, sessionKey) {
+	return sessionGet(sessionKey) || readPersisted(storageKey);
+}
+
+/** 保存：勾选记住写持久化并清会话；否则写会话并清持久化；会话不可用时退回持久化 */
+function saveAuthValue(storageKey, sessionKey, value, remember = true) {
+	if (remember) {
+		sessionRemove(sessionKey);
+		writePersisted(storageKey, value);
+		return;
+	}
+	if (sessionSet(sessionKey, value)) {
+		removePersisted(storageKey);
+		return;
+	}
+	writePersisted(storageKey, value);
+}
+
+function clearAuthValue(storageKey, sessionKey) {
+	sessionRemove(sessionKey);
+	removePersisted(storageKey);
+}
+
+/* ============ Token ============ */
+
+/** 获取当前 token（会话级优先） */
+export function getToken() {
+	return readAuthValue(STORAGE_TOKEN_KEY, SESSION_TOKEN_KEY);
+}
+
 /**
- * 获取当前用户信息。
- * 会话级（未勾选「记住我」）优先，与 api/request.js 的 token 取值口径保持一致。
+ * 保存 token。
+ * @param {string} token
+ * @param {boolean} [remember=true] false 时只写会话级存储
  */
+export function saveToken(token, remember = true) {
+	saveAuthValue(STORAGE_TOKEN_KEY, SESSION_TOKEN_KEY, token, remember);
+}
+
+/** 清除 token（会话与持久化都清） */
+export function clearToken() {
+	clearAuthValue(STORAGE_TOKEN_KEY, SESSION_TOKEN_KEY);
+}
+
+/** 是否已登录 */
+export function isLoggedIn() {
+	return !!getToken();
+}
+
+/* ============ 用户信息 ============ */
+
+/** 获取当前用户信息（会话级优先） */
 export function getUser() {
-	const raw = sessionGet(SESSION_USER_KEY) || readPersistedUser();
+	const raw = readAuthValue(STORAGE_USER_KEY, SESSION_USER_KEY);
 	try {
 		return raw ? JSON.parse(raw) : null;
 	} catch (_) {
@@ -32,39 +107,19 @@ export function getUser() {
 	}
 }
 
-/**
- * 保存用户信息。
- * @param {object} user
- * @param {boolean} [remember=true] false 时只写 sessionStorage
- */
 function saveUser(user, remember = true) {
-	const raw = JSON.stringify(user);
-	if (remember) {
-		sessionRemove(SESSION_USER_KEY);
-		uni.setStorageSync(STORAGE_USER_KEY, raw);
-		return;
-	}
-	if (sessionSet(SESSION_USER_KEY, raw)) {
-		try {
-			uni.removeStorageSync(STORAGE_USER_KEY);
-		} catch (_) {
-			/* ignore */
-		}
-		return;
-	}
-	// sessionStorage 不可用时退回持久化，避免登录后立刻丢用户信息
-	uni.setStorageSync(STORAGE_USER_KEY, raw);
+	saveAuthValue(
+		STORAGE_USER_KEY,
+		SESSION_USER_KEY,
+		JSON.stringify(user),
+		remember,
+	);
 }
 
-/** 清除登录态 */
+/** 清除登录态（token + 用户信息） */
 export function logout() {
 	clearToken();
-	sessionRemove(SESSION_USER_KEY);
-	try {
-		uni.removeStorageSync(STORAGE_USER_KEY);
-	} catch (_) {
-		/* ignore */
-	}
+	clearAuthValue(STORAGE_USER_KEY, SESSION_USER_KEY);
 }
 
 /**
@@ -97,7 +152,7 @@ export function updateUserFields(fields = {}) {
 	if (sessionGet(SESSION_USER_KEY)) {
 		sessionSet(SESSION_USER_KEY, raw);
 	} else {
-		uni.setStorageSync(STORAGE_USER_KEY, raw);
+		writePersisted(STORAGE_USER_KEY, raw);
 	}
 	return merged;
 }
@@ -106,3 +161,43 @@ export function updateUserFields(fields = {}) {
 export function checkAuth() {
 	return isLoggedIn();
 }
+
+/* ============ 401 处理 ============ */
+
+/**
+ * HTTP/业务码 401 的统一处理：清登录态、提示并跳转登录页。
+ * 由 api/request.js 在收到 401 时通过注入的回调触发。
+ */
+export function handleUnauthorized() {
+	if (isRedirectingToLogin) return;
+	isRedirectingToLogin = true;
+
+	clearToken();
+	clearAuthValue(STORAGE_USER_KEY, SESSION_USER_KEY);
+
+	uni.showToast({
+		title: "登录已过期，请重新登录",
+		icon: "none",
+		duration: 2000,
+	});
+
+	let currentRoute = "";
+	try {
+		const pages = getCurrentPages();
+		currentRoute = pages.length ? pages[pages.length - 1].route : "";
+	} catch (_) {
+		currentRoute = "";
+	}
+	if (currentRoute !== "pages/login/index") {
+		setTimeout(() => {
+			uni.reLaunch({ url: "/pages/login/index" });
+		}, 1000);
+	}
+
+	setTimeout(() => {
+		isRedirectingToLogin = false;
+	}, 3000);
+}
+
+// 向 HTTP 层注入 token 读取与 401 处理（api/request.js 不反向依赖 store）
+configureRequest({ getToken, onUnauthorized: handleUnauthorized });

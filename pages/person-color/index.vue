@@ -44,8 +44,7 @@
 <script setup>
 import { ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
-import { getTheme } from "@/store/theme.js";
-import { getCurrentProfileThemeClass } from "@/store/profile-theme.js";
+import { usePageTheme } from "@/composables/use-page-theme.js";
 import {
 	buildPersons,
 	setPersonColor,
@@ -53,11 +52,10 @@ import {
 	PERSON_COLORS,
 } from "@/store/persons.js";
 import { getBindings } from "@/api/binding.js";
-import AppIcon from "@/components/app-icon/index.vue";
-import PageHeader from "@/components/page-header/index.vue";
+import AppIcon from "@/components/common/app-icon/index.vue";
+import PageHeader from "@/components/common/page-header/index.vue";
 
-const isDark = ref(getTheme() === "dark");
-const pageThemeClass = ref(getCurrentProfileThemeClass());
+const { isDark, pageThemeClass } = usePageTheme();
 
 const persons = ref([]);
 /** 缓存最近一次绑定数据，改色时无需重新请求接口 */
@@ -81,8 +79,6 @@ function rebuildPersons() {
 
 // onShow 覆盖首次进入与从绑定页返回（绑定关系变化后人物列表需要重建）
 onShow(() => {
-	isDark.value = getTheme() === "dark";
-	pageThemeClass.value = getCurrentProfileThemeClass();
 	loadPersons();
 });
 

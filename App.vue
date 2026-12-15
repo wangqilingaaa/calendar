@@ -1,7 +1,7 @@
 <script setup>
 import { onLaunch } from '@dcloudio/uni-app'
 import { checkAuth } from '@/store/auth.js'
-import { checkForUpdate } from '@/utils/app-update.js'
+import { checkForUpdate } from '@/store/app-update.js'
 
 // App.vue 改成 setup 结构后，应用级生命周期要改用 uni-app 提供的组合式 API，
 // 这样可以保持启动、显示、隐藏时机和原来完全一致。

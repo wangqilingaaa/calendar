@@ -193,13 +193,12 @@
 
 <script setup>
 import { ref, reactive, computed } from "vue";
-import { onLoad, onShow } from "@dcloudio/uni-app";
+import { onLoad } from "@dcloudio/uni-app";
 import { login, register } from "@/api/auth.js";
 import { setAuth, checkAuth } from "@/store/auth.js";
-import { getTheme } from "@/store/theme.js";
-import { getCurrentProfileThemeClass } from "@/store/profile-theme.js";
-import AppIcon from "@/components/app-icon/index.vue";
-import NativeInput from "@/components/native-input/index.vue";
+import { usePageTheme } from "@/composables/use-page-theme.js";
+import AppIcon from "@/components/common/app-icon/index.vue";
+import NativeInput from "@/components/common/native-input/index.vue";
 
 /**
  * 登录页（Web 版：H5 + App WebView）
@@ -211,8 +210,7 @@ import NativeInput from "@/components/native-input/index.vue";
  * 单位用 px 而不是 rpx：本页要在 ≥900px 的宽屏上切双栏，rpx 会随视口线性放大。
  */
 
-const isDark = ref(getTheme() === "dark");
-const pageThemeClass = ref(getCurrentProfileThemeClass());
+const { isDark, pageThemeClass } = usePageTheme();
 
 /** 状态栏高度：H5 为 0，App 端用来自定义导航的顶部留白 */
 const statusBarHeight = (() => {
@@ -267,13 +265,6 @@ onLoad(() => {
 	if (checkAuth()) {
 		uni.reLaunch({ url: "/pages/index/index" });
 	}
-});
-
-// 登录页通常在未登录时打开，此时会回落到中性主题；
-// 如果本地还保留了用户资料，重新展示时也会同步到对应的主题色。
-onShow(() => {
-	isDark.value = getTheme() === "dark";
-	pageThemeClass.value = getCurrentProfileThemeClass();
 });
 
 function clearErrors() {
